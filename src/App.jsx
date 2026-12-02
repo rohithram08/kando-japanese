@@ -57,6 +57,10 @@ const DictionaryPage    = lazyWithRetry(() => import('./pages/DictionaryPage.jsx
 const ListeningPage     = lazyWithRetry(() => import('./pages/ListeningPage'))
 const LandingPage       = lazyWithRetry(() => import('./pages/LandingPage'))
 const ResearchPage      = lazyWithRetry(() => import('./pages/ResearchPage'))
+const AboutPage         = lazyWithRetry(() => import('./pages/AboutPage'))
+const PrivacyPage       = lazyWithRetry(() => import('./pages/PrivacyPage'))
+const TermsPage         = lazyWithRetry(() => import('./pages/TermsPage'))
+const ContactPage       = lazyWithRetry(() => import('./pages/ContactPage'))
 const ConversationPracticePage = lazyWithRetry(() => import('./pages/ConversationPracticePage'))
 
 function LazyRoute({ Component, message = 'Loading section...' }) {
@@ -90,12 +94,28 @@ export default function App() {
     }
   }, [initialize])
 
+  useEffect(() => {
+    const client = import.meta.env?.VITE_ADSENSE_CLIENT
+    if (!client || !/^ca-pub-\d{10,}$/.test(client)) return
+    if (document.querySelector('script[data-kando-adsense]')) return
+    const script = document.createElement('script')
+    script.async = true
+    script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`
+    script.crossOrigin = 'anonymous'
+    script.setAttribute('data-kando-adsense', client)
+    document.head.appendChild(script)
+  }, [])
+
   return (
     <Routes>
-      {/* ── Public auth & landing routes ── */}
+      {/* ── Public auth, trust & landing routes ── */}
       <Route path="/"               element={<RootLandingRoute />} />
       <Route path="/research"       element={<LazyRoute Component={ResearchPage} message="Loading research paper..." />} />
       <Route path="/whitepaper"     element={<Navigate to="/research" replace />} />
+      <Route path="/about"          element={<LazyRoute Component={AboutPage} message="Loading about page..." />} />
+      <Route path="/privacy"        element={<LazyRoute Component={PrivacyPage} message="Loading privacy policy..." />} />
+      <Route path="/terms"          element={<LazyRoute Component={TermsPage} message="Loading terms of service..." />} />
+      <Route path="/contact"        element={<LazyRoute Component={ContactPage} message="Loading contact page..." />} />
       <Route element={<AuthGuard requireAuth={false} />}>
         <Route path="/login"          element={<LazyRoute Component={LoginPage} message="Loading sign-in..." />} />
         <Route path="/register"       element={<LazyRoute Component={RegisterPage} message="Loading registration..." />} />

@@ -282,12 +282,21 @@ authRouter.get('/google', (req, res, next) => {
     // Capture caller origin (localhost vs production) to support multiple environments
     const queryOrigin = (req.query.origin as string) || '';
     const referer = req.headers.referer || '';
+    const allowedOAuthOrigins = new Set([
+      'https://kandojapanese.cyou',
+      'https://www.kandojapanese.cyou',
+      'https://kando-japanese.vercel.app',
+      'https://kandojapanese.vercel.app',
+    ]);
     let frontendOrigin = env.FRONTEND_URL;
-    if (queryOrigin.startsWith('http://localhost:') || queryOrigin === 'https://kando-japanese.vercel.app' || queryOrigin === 'https://kandojapanese.vercel.app') {
+    if (queryOrigin.startsWith('http://localhost:') || allowedOAuthOrigins.has(queryOrigin)) {
       frontendOrigin = queryOrigin;
-    } else if (referer.startsWith('http://localhost:')) {
+    } else if (referer) {
       try {
-        frontendOrigin = new URL(referer).origin;
+        const refOrigin = new URL(referer).origin;
+        if (refOrigin.startsWith('http://localhost:') || allowedOAuthOrigins.has(refOrigin)) {
+          frontendOrigin = refOrigin;
+        }
       } catch {
         // fallback
       }

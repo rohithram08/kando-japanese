@@ -547,8 +547,11 @@ export default function LandingPage() {
               <span>•</span>
               <span>© {new Date().getFullYear()} All rights reserved.</span>
             </div>
-            <div className="text-muted-foreground">
-              Empowering learners to achieve authentic Japanese fluency.
+            <div className="flex flex-wrap items-center justify-center gap-4 text-muted-foreground">
+              <Link to="/about" className="hover:text-foreground transition-colors">About</Link>
+              <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy Policy</Link>
+              <Link to="/terms" className="hover:text-foreground transition-colors">Terms</Link>
+              <Link to="/contact" className="hover:text-foreground transition-colors">Contact</Link>
             </div>
           </div>
         </div>

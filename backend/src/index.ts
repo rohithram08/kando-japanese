@@ -25,8 +25,14 @@ app.set('trust proxy', 1);
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
+const ALLOWED_CORS_ORIGINS = Array.from(new Set([
+  ...env.CORS_ORIGINS.split(',').map(s => s.trim()).filter(Boolean),
+  'https://kandojapanese.cyou',
+  'https://www.kandojapanese.cyou',
+  'https://kandojapanese.vercel.app',
+]));
 app.use(cors({
-  origin: env.CORS_ORIGINS.split(',').map(s => s.trim()),
+  origin: ALLOWED_CORS_ORIGINS,
   credentials: true,
 }));
 app.use(generalLimiter);
