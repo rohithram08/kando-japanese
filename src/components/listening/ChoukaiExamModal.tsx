@@ -346,7 +346,7 @@ export const ChoukaiExamModal: React.FC<ChoukaiExamModalProps> = ({
                   const isCorrect = optIdx === currentQ.correctIndex;
 
                   let borderClass = 'border-border/70 hover:border-primary/50';
-                  let bgClass = 'bg-card hover:bg-muted/30';
+                  const bgClass = 'bg-card hover:bg-muted/30';
 
                   if (isAnswerSubmitted) {
                     if (isCorrect) {

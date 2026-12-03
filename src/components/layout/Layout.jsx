@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, Link } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ErrorBoundary } from 'react-error-boundary'
 import Sidebar from './Sidebar'
@@ -84,14 +84,24 @@ const Layout = () => {
       <div className="flex flex-1 pt-16 w-full min-w-0 overflow-x-hidden">
         {/* Main scrollable content — push right by sidebar width */}
         <main
-          className="flex-1 min-w-0 min-h-[calc(100vh-4rem)] pb-16 md:pb-6 overflow-x-hidden transition-[margin-left] duration-300 ease-in-out"
+          className="flex-1 min-w-0 min-h-[calc(100vh-4rem)] pb-24 md:pb-8 flex flex-col justify-between overflow-x-hidden transition-[margin-left] duration-300 ease-in-out"
           style={{
             marginLeft: isMobile ? 0 : sidebarWidth,
           }}
         >
-          <div className="max-w-[1440px] 2xl:max-w-[1536px] mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-5 min-w-0">
+          <div className="max-w-[1440px] 2xl:max-w-[1536px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-3 sm:py-5 min-w-0">
             <Outlet />
           </div>
+
+          <footer className="max-w-[1440px] 2xl:max-w-[1536px] w-full mx-auto px-3 sm:px-6 lg:px-8 pt-6 pb-4 mt-8 border-t border-border/50 text-[11px] text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+            <span>© {new Date().getFullYear()} Kando Japanese</span>
+            <nav className="flex flex-wrap items-center gap-3.5 pr-14 md:pr-16" aria-label="Legal and support">
+              <Link to="/about" className="hover:text-foreground transition-colors">About</Link>
+              <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy Policy</Link>
+              <Link to="/terms" className="hover:text-foreground transition-colors">Terms</Link>
+              <Link to="/contact" className="hover:text-foreground transition-colors">Contact</Link>
+            </nav>
+          </footer>
         </main>
       </div>
 

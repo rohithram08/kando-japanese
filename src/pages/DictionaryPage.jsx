@@ -294,10 +294,10 @@ export default function DictionaryPage() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t(
                 'dictionary.search_placeholder',
-                'Search kanji (食べる), kana (たべる), romaji (taberu), or meaning...'
+                'Search kanji, kana, romaji, or meaning...'
               )}
               aria-label="Search Japanese dictionary"
-              className="w-full pl-10 pr-28 py-3 rounded-2xl bg-background border border-border text-sm sm:text-base text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all"
+              className={`w-full pl-10 ${query ? 'pr-12 sm:pr-28' : 'pr-4'} py-3 rounded-2xl bg-background border border-border text-sm sm:text-base text-foreground placeholder:text-xs sm:placeholder:text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all`}
             />
 
             <div className="absolute right-2.5 flex items-center gap-1.5">

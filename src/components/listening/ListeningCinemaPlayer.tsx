@@ -633,12 +633,12 @@ export const ListeningCinemaPlayer: React.FC<ListeningCinemaPlayerProps> = ({
               <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/40 pointer-events-none" />
 
               {/* Top Video Header Overlay */}
-              <div className="absolute top-4 inset-x-4 z-20 flex items-center justify-between text-white drop-shadow-md pointer-events-none">
-                <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/20 text-xs font-black uppercase tracking-wider text-primary">
+              <div className="absolute top-3 sm:top-4 inset-x-3 sm:inset-x-4 z-20 flex items-start justify-between gap-2 text-white drop-shadow-md pointer-events-none">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/20 text-[10px] sm:text-xs font-black uppercase tracking-wider text-primary whitespace-nowrap shrink-0">
                     {scenario.level} • {scenario.category}
                   </span>
-                  <span className="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/20 text-xs font-bold text-white/90">
+                  <span className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/20 text-[11px] sm:text-xs font-bold text-white/90 truncate max-w-[200px] sm:max-w-none">
                     🎬 Scene {activeSceneIndex + 1}/{scenario.storyboard.length}: {activeScene.title}
                   </span>
                 </div>

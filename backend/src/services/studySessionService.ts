@@ -8,6 +8,7 @@ import {
   users,
 } from '../db/schema.js';
 import { recordXpEvent } from './xpLedger.js';
+import { withStudyTablesRecovery } from './ensureStudyTables.js';
 
 export interface RecordSessionInput {
   activityType: 'listening' | 'reading' | 'grammar' | 'kanji' | 'conversation';
@@ -73,56 +74,60 @@ export async function recordStudySession(
   const now = new Date();
   const todayStr = now.toISOString().slice(0, 10);
 
-  // 1. Insert session record
-  await db.insert(userStudySessions).values({
-    id: sessionId,
-    userId,
-    activityType: input.activityType,
-    level: safeLevel,
-    itemId: input.itemId,
-    durationSeconds: safeDuration,
-    completed: Boolean(input.completed),
-    score: typeof input.score === 'number' ? Math.round(input.score) : null,
-    metadata: input.metadata ? JSON.stringify(input.metadata) : null,
-    createdAt: now,
-  });
+  // 1. Insert session record (auto-recovers if migration 0013 tables were missing)
+  await withStudyTablesRecovery(() =>
+    db.insert(userStudySessions).values({
+      id: sessionId,
+      userId,
+      activityType: input.activityType,
+      level: safeLevel,
+      itemId: input.itemId,
+      durationSeconds: safeDuration,
+      completed: Boolean(input.completed),
+      score: typeof input.score === 'number' ? Math.round(input.score) : null,
+      metadata: input.metadata ? JSON.stringify(input.metadata) : null,
+      createdAt: now,
+    })
+  );
 
   // 2. If listening, update listening progress
   if (input.activityType === 'listening') {
-    const existing = await db.query.userListeningProgress.findFirst({
-      where: and(
-        eq(userListeningProgress.userId, userId),
-        eq(userListeningProgress.scenarioId, input.itemId)
-      ),
-    });
-
-    if (existing) {
-      const bestScore =
-        typeof input.score === 'number'
-          ? Math.max(existing.bestScore ?? 0, input.score)
-          : existing.bestScore;
-
-      await db
-        .update(userListeningProgress)
-        .set({
-          listenedCount: sql`${userListeningProgress.listenedCount} + 1`,
-          totalSeconds: sql`${userListeningProgress.totalSeconds} + ${safeDuration}`,
-          bestScore,
-          lastListenedAt: now,
-        })
-        .where(eq(userListeningProgress.id, existing.id));
-    } else {
-      await db.insert(userListeningProgress).values({
-        id: randomUUID(),
-        userId,
-        scenarioId: input.itemId,
-        level: safeLevel,
-        listenedCount: 1,
-        bestScore: typeof input.score === 'number' ? input.score : null,
-        totalSeconds: safeDuration,
-        lastListenedAt: now,
+    await withStudyTablesRecovery(async () => {
+      const existing = await db.query.userListeningProgress.findFirst({
+        where: and(
+          eq(userListeningProgress.userId, userId),
+          eq(userListeningProgress.scenarioId, input.itemId)
+        ),
       });
-    }
+
+      if (existing) {
+        const bestScore =
+          typeof input.score === 'number'
+            ? Math.max(existing.bestScore ?? 0, input.score)
+            : existing.bestScore;
+
+        await db
+          .update(userListeningProgress)
+          .set({
+            listenedCount: sql`${userListeningProgress.listenedCount} + 1`,
+            totalSeconds: sql`${userListeningProgress.totalSeconds} + ${safeDuration}`,
+            bestScore,
+            lastListenedAt: now,
+          })
+          .where(eq(userListeningProgress.id, existing.id));
+      } else {
+        await db.insert(userListeningProgress).values({
+          id: randomUUID(),
+          userId,
+          scenarioId: input.itemId,
+          level: safeLevel,
+          listenedCount: 1,
+          bestScore: typeof input.score === 'number' ? input.score : null,
+          totalSeconds: safeDuration,
+          lastListenedAt: now,
+        });
+      }
+    });
   }
 
   // 3. Update userStreaks minutes_studied for today
@@ -189,21 +194,23 @@ export async function recordStudySession(
  * Get comprehensive study time summary for a user.
  */
 export async function getStudyTimeSummary(userId: string): Promise<StudySummaryResponse> {
-  const sessions = await db
-    .select({
-      id: userStudySessions.id,
-      activityType: userStudySessions.activityType,
-      level: userStudySessions.level,
-      itemId: userStudySessions.itemId,
-      durationSeconds: userStudySessions.durationSeconds,
-      completed: userStudySessions.completed,
-      score: userStudySessions.score,
-      createdAt: userStudySessions.createdAt,
-    })
-    .from(userStudySessions)
-    .where(eq(userStudySessions.userId, userId))
-    .orderBy(desc(userStudySessions.createdAt))
-    .limit(1000);
+  const sessions = await withStudyTablesRecovery(() =>
+    db
+      .select({
+        id: userStudySessions.id,
+        activityType: userStudySessions.activityType,
+        level: userStudySessions.level,
+        itemId: userStudySessions.itemId,
+        durationSeconds: userStudySessions.durationSeconds,
+        completed: userStudySessions.completed,
+        score: userStudySessions.score,
+        createdAt: userStudySessions.createdAt,
+      })
+      .from(userStudySessions)
+      .where(eq(userStudySessions.userId, userId))
+      .orderBy(desc(userStudySessions.createdAt))
+      .limit(1000)
+  );
 
   let totalSeconds = 0;
   const byActivity: Record<string, ActivityBreakdown> = {

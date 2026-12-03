@@ -86,11 +86,6 @@ export default function LandingPage() {
   const { user } = useAuthStore()
   const navigate = useNavigate()
 
-  // Instant redirect if user is already logged in (never flash landing hero)
-  if (user) {
-    return <Navigate to="/dashboard" replace />
-  }
-
   const [selectedLevel, setSelectedLevel] = useState('N5')
   const [isPlayingAudio, setIsPlayingAudio] = useState(false)
   const [_heroCtaVisible, setHeroCtaVisible] = useState(true)
@@ -116,6 +111,11 @@ export default function LandingPage() {
     }
     return () => observer.disconnect()
   }, [])
+
+  // Instant redirect if user is already logged in (never flash landing hero)
+  if (user) {
+    return <Navigate to="/dashboard" replace />
+  }
 
   const handleToggleSound = () => {
     const next = toggleSound()

@@ -299,7 +299,7 @@ export default function KanaPage() {
       </div>
 
       {/* ── Studio Navigation Tabs ───────────────────────────── */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-border">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pb-2 border-b border-border">
         {[
           { id: 'explorer', label: t('kana.tab_explorer', 'Character Explorer'), icon: Layers },
           { id: 'quiz', label: t('kana.tab_quiz', 'Recognition Quiz'), icon: Swords },
@@ -313,7 +313,7 @@ export default function KanaPage() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-4 py-3 rounded-2xl text-xs font-bold transition-all whitespace-nowrap ${
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl text-xs font-bold transition-all whitespace-nowrap ${
                 isActive
                   ? 'bg-rose-600 text-white shadow-md'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'

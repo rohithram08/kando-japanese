@@ -191,7 +191,10 @@ export default function SpeechPage() {
   }, [])
 
   const dailyBucketKey = `${todayKey}:${selectedLevel}:b${dailyBatchOffset}`
-  const dailyBucket = dailyProgressMap[dailyBucketKey] || { completedIds: [], xpAwarded: false }
+  const dailyBucket = useMemo(
+    () => dailyProgressMap[dailyBucketKey] || { completedIds: [], xpAwarded: false },
+    [dailyProgressMap, dailyBucketKey]
+  )
   const completedDailySet = useMemo(() => new Set(dailyBucket.completedIds || []), [dailyBucket])
 
   const dailyWords = useMemo(

@@ -164,7 +164,7 @@ export default function SenseiCompanion() {
   return (
     <div
       ref={containerRef}
-      className="fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[100] md:bottom-6 md:right-6 pointer-events-none"
+      className="fixed right-3 bottom-[calc(4.85rem+env(safe-area-inset-bottom))] z-[90] md:bottom-5 md:right-5 pointer-events-none"
     >
       <div className="pointer-events-auto flex flex-col items-end relative select-none">
         {/* ─── TEACHING / GUIDANCE POPUP MODE ─── */}
@@ -421,7 +421,7 @@ export default function SenseiCompanion() {
             onMouseLeave={() => setIsHovered(false)}
             aria-label="Hana-sensei AI Companion. Click to chat."
             aria-expanded={isOpen}
-            className="w-14 h-14 md:w-16 md:h-16 rounded-full bg-gradient-to-tr from-purple-600 via-indigo-600 to-amber-400 p-[2px] shadow-2xl relative cursor-pointer focus:outline-none focus:ring-4 focus:ring-primary/30"
+            className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-gradient-to-tr from-purple-600 via-indigo-600 to-amber-400 p-[2px] shadow-2xl relative cursor-pointer focus:outline-none focus:ring-4 focus:ring-primary/30"
           >
             <div className="w-full h-full rounded-full bg-card overflow-hidden flex items-center justify-center relative">
               {/* Always-rendered crisp emblem underneath so avatar never appears blank while decoding or on error */}

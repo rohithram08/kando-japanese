@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://kandojapanese.cyou/sitemap.xml
+Sitemap: https://www.kandojapanese.cyou/sitemap.xml

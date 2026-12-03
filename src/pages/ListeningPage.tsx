@@ -479,10 +479,10 @@ export default function ListeningPage() {
 
               {/* ── 2. SCENARIO SELECTOR STRIP (COMPACT HORIZONTAL EPISODE PILLS) ── */}
               <section className="bg-card/70 border border-border/80 rounded-2xl p-3.5 sm:p-4 shadow-xs w-full max-w-full min-w-0 overflow-hidden">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <Sparkles className="w-4 h-4 text-primary shrink-0" />
-                    <h2 className="text-xs font-black uppercase tracking-wider text-foreground truncate">
+                    <h2 className="text-xs font-black uppercase tracking-wider text-foreground">
                       Select Conversation Scenario
                     </h2>
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/20 text-primary font-bold shrink-0">

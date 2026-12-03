@@ -3,8 +3,8 @@ import React from 'react'
 import { Helmet, HelmetProvider } from 'react-helmet-async'
 
 const SITE_NAME = 'Kando Japanese'
-const SITE_URL = import.meta.env?.VITE_SITE_URL || 'https://kandojapanese.cyou'
-const DEFAULT_IMAGE = `${SITE_URL}/images/og-cover.png`
+const SITE_URL = import.meta.env?.VITE_SITE_URL || 'https://www.kandojapanese.cyou'
+const DEFAULT_IMAGE = `${SITE_URL}/images/hana-sensei-welcome.png`
 
 function HelmetMeta({
   title,

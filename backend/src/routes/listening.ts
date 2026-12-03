@@ -11,6 +11,7 @@ import {
   getScenarioById,
 } from '../services/listeningContentService.js';
 import { recordStudySession } from '../services/studySessionService.js';
+import { withStudyTablesRecovery } from '../services/ensureStudyTables.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 export const listeningRouter = Router();
@@ -44,10 +45,12 @@ listeningRouter.get('/scenarios', optionalAuth, async (req, res, next) => {
       });
     }
 
-    const progressRecords = await db
-      .select()
-      .from(userListeningProgress)
-      .where(eq(userListeningProgress.userId, userId));
+    const progressRecords = await withStudyTablesRecovery(() =>
+      db
+        .select()
+        .from(userListeningProgress)
+        .where(eq(userListeningProgress.userId, userId))
+    );
 
     const progressMap = new Map(progressRecords.map((p) => [p.scenarioId, p]));
 
@@ -88,12 +91,14 @@ listeningRouter.get('/scenarios/:id', optionalAuth, async (req, res, next) => {
     let userProgress = null;
 
     if (userId) {
-      const p = await db.query.userListeningProgress.findFirst({
-        where: and(
-          eq(userListeningProgress.userId, userId),
-          eq(userListeningProgress.scenarioId, id)
-        ),
-      });
+      const p = await withStudyTablesRecovery(() =>
+        db.query.userListeningProgress.findFirst({
+          where: and(
+            eq(userListeningProgress.userId, userId),
+            eq(userListeningProgress.scenarioId, id)
+          ),
+        })
+      );
       if (p) {
         userProgress = {
           listenedCount: p.listenedCount,
