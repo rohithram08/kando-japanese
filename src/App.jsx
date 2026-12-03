@@ -94,18 +94,6 @@ export default function App() {
     }
   }, [initialize])
 
-  useEffect(() => {
-    const client = import.meta.env?.VITE_ADSENSE_CLIENT
-    if (!client || !/^ca-pub-\d{10,}$/.test(client)) return
-    if (document.querySelector('script[data-kando-adsense]')) return
-    const script = document.createElement('script')
-    script.async = true
-    script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`
-    script.crossOrigin = 'anonymous'
-    script.setAttribute('data-kando-adsense', client)
-    document.head.appendChild(script)
-  }, [])
-
   return (
     <Routes>
       {/* ── Public auth, trust & landing routes ── */}
