@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { authSecurity } from '../../services/authSecurityService.js';
 import { db } from '../../db/index.js';
-import { authRouter } from '../auth.js';
+import { authRouter, generateOAuthHandoff } from '../auth.js';
 import { AppError } from '../../middleware/errorHandler.js';
 
 vi.mock('../../db/index.js', () => ({
@@ -147,6 +147,43 @@ describe('Duolingo-Grade Auth Security & Protection', () => {
       expect(err).toBeInstanceOf(AppError);
       expect(err.statusCode).toBe(401);
       expect(err.code).toBe('INVALID_CREDENTIALS');
+    });
+
+    it('rejects tampered OAuth handoff tokens cleanly in GET /oauth-session', async () => {
+      const handler = getRouteHandler('/oauth-session', 'get');
+      const req: any = { query: { code: 'tampered.signature' } };
+      const res: any = { cookie: vi.fn(), redirect: vi.fn(), setHeader: vi.fn() };
+      const next = vi.fn();
+
+      await handler(req, res, next);
+
+      expect(next).toHaveBeenCalledTimes(1);
+      const err = next.mock.calls[0][0];
+      expect(err).toBeInstanceOf(AppError);
+      expect(err.statusCode).toBe(400);
+      expect(err.code).toBe('INVALID_OAUTH_HANDOFF');
+      expect(res.cookie).not.toHaveBeenCalled();
+    });
+
+    it('issues session cookie and redirects to /dashboard for valid cross-domain OAuth handoff', async () => {
+      (db.query.users.findFirst as any).mockResolvedValue({
+        id: 'user-cyou-1',
+        email: 'learner@kandojapanese.cyou',
+      });
+
+      const code = generateOAuthHandoff('user-cyou-1', 'https://www.kandojapanese.cyou');
+      const handler = getRouteHandler('/oauth-session', 'get');
+      const req: any = { query: { code } };
+      const res: any = { cookie: vi.fn(), redirect: vi.fn(), setHeader: vi.fn() };
+      const next = vi.fn();
+
+      await handler(req, res, next);
+
+      expect(next).not.toHaveBeenCalled();
+      expect(res.cookie).toHaveBeenCalledWith('token', expect.any(String), expect.objectContaining({ httpOnly: true }));
+      expect(res.setHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
+      expect(res.setHeader).toHaveBeenCalledWith('Referrer-Policy', 'no-referrer');
+      expect(res.redirect).toHaveBeenCalledWith('/dashboard');
     });
   });
 });

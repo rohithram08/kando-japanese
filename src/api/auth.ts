@@ -50,6 +50,9 @@ export function getMe(): Promise<AuthMeResponse> {
  */
 export function getGoogleOAuthUrl(): string {
   const baseUrl = import.meta.env.VITE_API_URL || '/api';
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return `${baseUrl}/auth/google?origin=${encodeURIComponent(window.location.origin)}`;
+  }
   return `${baseUrl}/auth/google`;
 }
 

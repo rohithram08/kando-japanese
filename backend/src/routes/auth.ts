@@ -236,40 +236,118 @@ authRouter.post('/reset-password', authLimiter, validate(resetSchema), async (re
   }
 });
 
-// ─── Google OAuth Helpers ───────────────────────────────────────────────────
+// ─── Google OAuth & Cross-Domain Session Helpers ────────────────────────────
+const ALLOWED_PRODUCTION_ORIGINS = new Set([
+  'https://kandojapanese.cyou',
+  'https://www.kandojapanese.cyou',
+  'https://kando-japanese.vercel.app',
+  'https://kandojapanese.vercel.app',
+]);
+
+function isAllowedFrontendOrigin(origin: string | undefined): origin is string {
+  if (!origin) return false;
+  if (origin === env.FRONTEND_URL) return true;
+  if (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')) return true;
+  return ALLOWED_PRODUCTION_ORIGINS.has(origin);
+}
+
+function resolveCallerFrontendOrigin(req: import('express').Request): string {
+  const candidates: string[] = [];
+  const queryOrigin = typeof req.query.origin === 'string' ? req.query.origin : '';
+  if (queryOrigin) candidates.push(queryOrigin);
+
+  const xfHost = req.headers['x-forwarded-host'];
+  const xfProto = req.headers['x-forwarded-proto'] || 'https';
+  if (typeof xfHost === 'string' && xfHost) {
+    const proto = (Array.isArray(xfProto) ? xfProto[0] : xfProto).split(',')[0].trim();
+    const host = xfHost.split(',')[0].trim();
+    if (host) candidates.push(`${proto}://${host}`);
+  }
+
+  const referer = req.headers.referer;
+  if (typeof referer === 'string' && referer) {
+    try {
+      candidates.push(new URL(referer).origin);
+    } catch {
+      // Ignore malformed referer
+    }
+  }
+
+  for (const candidate of candidates) {
+    if (isAllowedFrontendOrigin(candidate)) return candidate;
+  }
+  return env.FRONTEND_URL;
+}
+
+function signTimedPayload(data: Record<string, unknown>): string {
+  const payload = Buffer.from(JSON.stringify({ ...data, timestamp: Date.now() })).toString('base64url');
+  const signature = createHmac('sha256', env.JWT_SECRET).update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+function verifyTimedPayload<T extends { timestamp: number }>(token: string, maxAgeMs: number): T | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, signature] = parts;
+  const expectedSig = createHmac('sha256', env.JWT_SECRET).update(payload).digest('base64url');
+
+  if (signature.length !== expectedSig.length) return null;
+  if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSig))) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as T;
+    if (typeof parsed.timestamp !== 'number' || Date.now() - parsed.timestamp > maxAgeMs) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 interface OAuthStateData {
+  type: 'oauth_state';
   nonce: string;
   timestamp: number;
   origin?: string;
 }
 
+interface OAuthHandoffData {
+  type: 'oauth_handoff';
+  nonce: string;
+  userId: string;
+  origin: string;
+  timestamp: number;
+}
+
 function generateOAuthState(origin?: string): string {
-  const nonce = randomBytes(16).toString('hex');
-  const timestamp = Date.now();
-  const rawOrigin = origin || '';
-  const payload = Buffer.from(JSON.stringify({ nonce, timestamp, origin: rawOrigin })).toString('base64url');
-  const signature = createHmac('sha256', env.JWT_SECRET).update(payload).digest('base64url');
-  return `${payload}.${signature}`;
+  return signTimedPayload({
+    type: 'oauth_state',
+    nonce: randomBytes(16).toString('hex'),
+    origin: origin || '',
+  });
 }
 
 function verifyOAuthState(stateStr: string): { valid: boolean; origin?: string } {
-  if (!stateStr || typeof stateStr !== 'string') return { valid: false };
-  const parts = stateStr.split('.');
-  if (parts.length !== 2) return { valid: false };
-  const [payload, signature] = parts;
-  const expectedSig = createHmac('sha256', env.JWT_SECRET).update(payload).digest('base64url');
+  const parsed = verifyTimedPayload<OAuthStateData>(stateStr, 15 * 60 * 1000);
+  if (!parsed) return { valid: false };
+  return { valid: true, origin: parsed.origin };
+}
 
-  if (signature.length !== expectedSig.length) return { valid: false };
-  if (!timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSig))) return { valid: false };
+export function generateOAuthHandoff(userId: string, origin: string): string {
+  return signTimedPayload({
+    type: 'oauth_handoff',
+    nonce: randomBytes(16).toString('hex'),
+    userId,
+    origin,
+  });
+}
 
-  try {
-    const data: OAuthStateData = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    // State must be younger than 15 minutes
-    if (Date.now() - data.timestamp > 15 * 60 * 1000) return { valid: false };
-    return { valid: true, origin: data.origin };
-  } catch {
-    return { valid: false };
-  }
+function verifyOAuthHandoff(code: string): OAuthHandoffData | null {
+  const parsed = verifyTimedPayload<OAuthHandoffData>(code, 2 * 60 * 1000);
+  if (!parsed || parsed.type !== 'oauth_handoff' || !parsed.userId) return null;
+  return parsed;
 }
 
 // Google OAuth
@@ -279,28 +357,7 @@ authRouter.get('/google', (req, res, next) => {
       throw new AppError(501, 'Google OAuth is not configured', 'NOT_IMPLEMENTED');
     }
 
-    // Capture caller origin (localhost vs production) to support multiple environments
-    const queryOrigin = (req.query.origin as string) || '';
-    const referer = req.headers.referer || '';
-    const allowedOAuthOrigins = new Set([
-      'https://kandojapanese.cyou',
-      'https://www.kandojapanese.cyou',
-      'https://kando-japanese.vercel.app',
-      'https://kandojapanese.vercel.app',
-    ]);
-    let frontendOrigin = env.FRONTEND_URL;
-    if (queryOrigin.startsWith('http://localhost:') || allowedOAuthOrigins.has(queryOrigin)) {
-      frontendOrigin = queryOrigin;
-    } else if (referer) {
-      try {
-        const refOrigin = new URL(referer).origin;
-        if (refOrigin.startsWith('http://localhost:') || allowedOAuthOrigins.has(refOrigin)) {
-          frontendOrigin = refOrigin;
-        }
-      } catch {
-        // fallback
-      }
-    }
+    const frontendOrigin = resolveCallerFrontendOrigin(req);
 
     const state = generateOAuthState(frontendOrigin);
     res.cookie('oauth_state', state, {
@@ -407,14 +464,54 @@ authRouter.get('/google/callback', async (req, res, next) => {
         .where(eq(users.id, user.id));
     }
 
-    setSessionCookie(res, signSession(user.id, user.email));
+    const targetOrigin = isAllowedFrontendOrigin(origin) ? origin : env.FRONTEND_URL;
+    const xfHost = req.headers['x-forwarded-host'];
+    const currentHost = String(
+      (Array.isArray(xfHost) ? xfHost[0] : xfHost) || req.headers.host || ''
+    )
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const targetHost = new URL(targetOrigin).host.toLowerCase();
+    const cleanTargetOrigin = targetOrigin.replace(/\/+$/, '');
 
-    let targetUrl = env.FRONTEND_URL;
-    if (origin && (origin === env.FRONTEND_URL || origin.startsWith('http://localhost:'))) {
-      targetUrl = origin;
+    // When Google returns to the standalone backend domain (e.g. kando-japanese.vercel.app)
+    // while the learner initiated login on kandojapanese.cyou / www.kandojapanese.cyou,
+    // pass a short-lived signed handoff back through the frontend's /api/auth/oauth-session
+    // proxy so the browser receives the HttpOnly session cookie on the exact frontend host.
+    if (currentHost && currentHost !== targetHost) {
+      const handoffCode = generateOAuthHandoff(user.id, cleanTargetOrigin);
+      res.setHeader('Cache-Control', 'no-store');
+      res.redirect(`${cleanTargetOrigin}/api/auth/oauth-session?code=${encodeURIComponent(handoffCode)}`);
+      return;
     }
-    const redirectUrl = targetUrl.endsWith('/') ? `${targetUrl}dashboard` : `${targetUrl}/dashboard`;
-    res.redirect(redirectUrl);
+
+    setSessionCookie(res, signSession(user.id, user.email));
+    res.redirect(`${cleanTargetOrigin}/dashboard`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+authRouter.get('/oauth-session', async (req, res, next) => {
+  try {
+    const code = typeof req.query.code === 'string' ? req.query.code : '';
+    const verified = verifyOAuthHandoff(code);
+    if (!verified) {
+      throw new AppError(400, 'Invalid or expired OAuth handoff token', 'INVALID_OAUTH_HANDOFF');
+    }
+
+    const user = await db.query.users.findFirst({
+      where: eq(users.id, verified.userId),
+    });
+    if (!user) {
+      throw new AppError(401, 'User not found', 'USER_NOT_FOUND');
+    }
+
+    setSessionCookie(res, signSession(user.id, user.email));
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.redirect('/dashboard');
   } catch (err) {
     next(err);
   }
