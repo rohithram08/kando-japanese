@@ -424,6 +424,18 @@ export const placementAttempts = mysqlTable('placement_attempts', {
   userDayIdx: index('placement_attempts_user_day_idx').on(table.userId, table.localDayKey),
 }));
 
+// ─── Idempotent XP Award Claims (Checkpoint B3) ──────────────────────────────
+export const xpAwardClaims = mysqlTable('xp_award_claims', {
+  claimKey: varchar('claim_key', { length: 160 }).primaryKey(),
+  userId: varchar('user_id', { length: 36 }).notNull().references(() => users.id, { onDelete: 'cascade' }),
+  source: varchar('source', { length: 32 }).notNull(),
+  xpAwarded: int('xp_awarded').notNull(),
+  dayKey: varchar('day_key', { length: 10 }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  userDayIdx: index('xp_award_claims_user_day_idx').on(table.userId, table.dayKey),
+}));
+
 // ─── Relations ───────────────────────────────────────────────────────────────
 export const usersRelations = relations(users, ({ many }) => ({
   lessonProgress: many(userLessonProgress),

@@ -9,8 +9,10 @@ import { db } from '../db/index.js';
 import { recordXpEvent } from '../services/xpLedger.js';
 import { recordAttempts } from '../services/attemptService.js';
 import { srsCards, users, userKanjiProgress, userVocabularyProgress } from '../db/schema.js';
-import { calculateSRSReviewXP, getUserLevel } from '../services/progressCalculator.js';
+import { getUserLevel, XP_REWARDS } from '../services/progressCalculator.js';
 import { calculateStreak, recordActivity, getLocalDateString, resolveTimezone } from '../services/streakService.js';
+import { progressUserLimiter } from '../middleware/rateLimit.js';
+import { claimIdempotentXp, getUserDbDayKey } from '../services/xpIntegrityService.js';
 
 export const srsRouter = Router();
 
@@ -138,7 +140,7 @@ const reviewSchema = z.object({
   }),
 });
 
-srsRouter.put('/cards/:id/review', requireAuth, validate(reviewSchema), async (req, res, next) => {
+srsRouter.put('/cards/:id/review', requireAuth, progressUserLimiter, validate(reviewSchema), async (req, res, next) => {
   try {
     const userId = req.user!.userId;
     const { id } = req.params;
@@ -155,8 +157,7 @@ srsRouter.put('/cards/:id/review', requireAuth, validate(reviewSchema), async (r
       throw new AppError(404, 'SRS card not found', 'CARD_NOT_FOUND');
     }
 
-    const tz = resolveTimezone(req.headers?.['x-timezone'] as string, undefined);
-    const todayStr = getLocalDateString(new Date(), tz);
+    const { dayKey: todayStr, timezone: tz } = await getUserDbDayKey(userId);
     const lastReviewStr = card.lastReviewDate
       ? (card.lastReviewDate instanceof Date
           ? card.lastReviewDate.toISOString().split('T')[0]
@@ -255,11 +256,16 @@ srsRouter.put('/cards/:id/review', requireAuth, validate(reviewSchema), async (r
       }
     }
 
-    // Duplicate review protection: only award XP on the first review of the card today
-    let xpGained = 0;
-    if (!isAlreadyReviewedToday) {
-      xpGained = calculateSRSReviewXP(quality, isMastered);
-    }
+    // Server-enforced flat SRS XP: once per card per local day, capped by DAILY_XP_CAP, ignoring client quality/isMastered
+    const xpClaim = await claimIdempotentXp({
+      userId,
+      claimKey: `srs:${userId}:${card.id}:${todayStr}`,
+      source: 'srs_review',
+      rawXp: XP_REWARDS.SRS_CARD_CORRECT,
+      dayKey: todayStr,
+      fallbackAlreadyClaimed: isAlreadyReviewedToday,
+    });
+    const xpGained = xpClaim.awardedXp;
 
     if (xpGained > 0) {
       try {

@@ -1,5 +1,5 @@
 # Autonomous Run State
 
-- **Last completed**: Checkpoint B2 (`feature/checkpoint-b2`) — static content optimization, `stories.json` deduplication, per-level lazy loading from `public/data/reading/v1/` with immutable cache headers.
-- **In progress**: Checkpoint B3 (`feature/checkpoint-b3`) — XP, league, and streak integrity.
+- **Last completed**: Checkpoint B3 (`feature/checkpoint-b3`) — atomic `xp_award_claims` idempotency (`0016`), `DAILY_XP_CAP`, server-flat rewards ignoring client `score`/`quality`/`mastered`, `progressUserLimiter` per-user rate limiting.
+- **In progress**: Checkpoint C (`feature/checkpoint-c`) — performance & capacity audit and fixes.
 - **Blocked**: None.

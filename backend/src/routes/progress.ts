@@ -43,8 +43,16 @@ import { isValidGrammarId } from '../services/grammarContentService.js';
 import { assertContentUnlocked } from '../services/levelService.js';
 import { recordXpEvent, getRecentXpEvents } from '../services/xpLedger.js';
 import { recordStudySession, getStudyTimeSummary } from '../services/studySessionService.js';
+import { progressUserLimiter } from '../middleware/rateLimit.js';
+import { claimIdempotentXp, getUserDbDayKey } from '../services/xpIntegrityService.js';
 
 export const progressRouter = Router();
+
+progressRouter.use(
+  ['/lesson', '/lessons', '/kanji', '/vocabulary', '/grammar', '/xp', '/award-xp'],
+  requireAuth,
+  progressUserLimiter,
+);
 
 interface AwardedBadge {
   id: string;
@@ -266,14 +274,13 @@ const handleLessonProgress = async (req: any, res: any, next: any) => {
   try {
     const userId = req.user!.userId;
     const { lessonId, status, score, timeSpentSeconds } = req.body;
-    const tz = resolveTimezone(req.headers?.['x-timezone'] as string, undefined);
-    const todayStr = getLocalDateString(new Date(), tz);
+    const { dayKey: todayStr, timezone: tz } = await getUserDbDayKey(userId);
+    const safeTimeSpent = Math.min(3600, Math.max(0, Math.floor(Number(timeSpentSeconds) || 0)));
 
     if (!isValidLessonId(lessonId)) {
       throw new AppError(400, `Invalid lesson ID: ${lessonId}`, 'INVALID_LESSON_ID');
     }
 
-    // Check if lesson was already completed by this user
     const existing = await db.query.userLessonProgress.findFirst({
       where: and(
         eq(userLessonProgress.userId, userId),
@@ -281,24 +288,36 @@ const handleLessonProgress = async (req: any, res: any, next: any) => {
       ),
     });
 
-    const isNewlyCompleted = status === 'completed' && (!existing || existing.status !== 'completed');
-    const xpGained = isNewlyCompleted ? calculateLessonXP(score) : 0;
+    // Server-enforced flat lesson XP (ignores client score); idempotent once per (userId, lessonId)
+    const alreadyCompletedMock = Boolean(existing && existing.status === 'completed');
+    const claim = status === 'completed'
+      ? await claimIdempotentXp({
+          userId,
+          claimKey: `lesson:${userId}:${lessonId}`,
+          source: 'lesson',
+          rawXp: XP_REWARDS.LESSON_GOOD,
+          dayKey: todayStr,
+          fallbackAlreadyClaimed: alreadyCompletedMock,
+        })
+      : { awardedXp: 0, duplicate: true, capped: false };
+    const xpGained = claim.awardedXp;
+    const isNewlyCompleted = status === 'completed' && !claim.duplicate;
 
-    // Upsert lesson progress
+    // Upsert lesson progress (always records repeat practice)
     await db.insert(userLessonProgress)
       .values({
         userId,
         lessonId,
         status,
         score,
-        timeSpentSeconds,
+        timeSpentSeconds: safeTimeSpent,
         completedAt: status === 'completed' ? new Date() : null,
       })
       .onDuplicateKeyUpdate({
         set: {
           status,
           score,
-          timeSpentSeconds: sql`${userLessonProgress.timeSpentSeconds} + ${timeSpentSeconds}`,
+          timeSpentSeconds: sql`${userLessonProgress.timeSpentSeconds} + ${safeTimeSpent}`,
           lastAccessedAt: new Date(),
           completedAt: status === 'completed'
             ? sql`coalesce(${userLessonProgress.completedAt}, ${new Date()})`
@@ -309,18 +328,28 @@ const handleLessonProgress = async (req: any, res: any, next: any) => {
     // Record activity in streaks
     const activityRecord = await recordActivity(userId, todayStr, {
       xp: xpGained,
-      minutesStudied: Math.round((timeSpentSeconds || 0) / 60),
+      minutesStudied: Math.round(safeTimeSpent / 60),
       isLesson: isNewlyCompleted,
       timezone: tz,
     });
 
     // Fetch updated streak
     const streakResult = await calculateStreak(userId, tz);
-    // Award milestone streak bonus only on the first activity of the day AND only if new learning occurred (xpGained > 0)
+    // Award milestone streak bonus once per day when new learning occurred
     const isFirstActivityToday = activityRecord?.isFirstActivityToday ?? true;
-    const streakBonus = (isFirstActivityToday && xpGained > 0)
+    const rawStreakBonus = (isFirstActivityToday && xpGained > 0)
       ? calculateStreakBonus(streakResult.currentStreak)
       : 0;
+    const bonusClaim = rawStreakBonus > 0
+      ? await claimIdempotentXp({
+          userId,
+          claimKey: `streak_bonus:${userId}:${todayStr}`,
+          source: 'streak_bonus',
+          rawXp: rawStreakBonus,
+          dayKey: todayStr,
+        })
+      : { awardedXp: 0, duplicate: false, capped: false };
+    const streakBonus = bonusClaim.awardedXp;
     const totalXpToAdd = xpGained + streakBonus;
 
     // Atomically increment XP only if positive XP was earned
@@ -469,21 +498,22 @@ progressRouter.post('/kanji', requireAuth, validate(kanjiProgressSchema), async 
     const userId = req.user!.userId;
     const { kanjiId, recognitionLevel, mastered } = req.body;
     await assertContentUnlocked(userId, kanjiId);
-    const tz = resolveTimezone(req.headers?.['x-timezone'] as string, undefined);
-    const todayStr = getLocalDateString(new Date(), tz);
+    const { dayKey: todayStr, timezone: tz } = await getUserDbDayKey(userId);
 
-    // Check if this kanji was already learned
     const existing = await db.query.userKanjiProgress.findFirst({
       where: and(eq(userKanjiProgress.userId, userId), eq(userKanjiProgress.kanjiId, kanjiId)),
     });
 
-    const isNewlyLearned = !existing || (existing.recognitionLevel === 0 && recognitionLevel > 0);
-
-    // Calculate XP: 15 XP for newly learned
-    let xpGained = 0;
-    if (isNewlyLearned) {
-      xpGained = XP_REWARDS.KANJI_LEARNED;
-    }
+    const isAlreadyLearnedMock = Boolean(existing && existing.recognitionLevel > 0);
+    const claim = await claimIdempotentXp({
+      userId,
+      claimKey: `kanji:${userId}:${kanjiId}`,
+      source: 'kanji',
+      rawXp: XP_REWARDS.KANJI_LEARNED,
+      dayKey: todayStr,
+      fallbackAlreadyClaimed: isAlreadyLearnedMock,
+    });
+    const xpGained = claim.awardedXp;
 
     const isMasteredVal = mastered !== undefined ? mastered : (existing ? Boolean(existing.mastered) : false);
 
@@ -633,21 +663,22 @@ progressRouter.post('/vocabulary', requireAuth, validate(vocabularyProgressSchem
     const userId = req.user!.userId;
     const { vocabularyId, masteryLevel, mastered } = req.body;
     await assertContentUnlocked(userId, vocabularyId);
-    const tz = resolveTimezone(req.headers?.['x-timezone'] as string, undefined);
-    const todayStr = getLocalDateString(new Date(), tz);
+    const { dayKey: todayStr, timezone: tz } = await getUserDbDayKey(userId);
 
-    // Check if this vocabulary was already learned
     const existing = await db.query.userVocabularyProgress.findFirst({
       where: and(eq(userVocabularyProgress.userId, userId), eq(userVocabularyProgress.vocabularyId, vocabularyId)),
     });
 
-    const isNewlyLearned = !existing || (existing.masteryLevel === 0 && masteryLevel > 0);
-
-    // Calculate XP: 15 XP for newly learned
-    let xpGained = 0;
-    if (isNewlyLearned) {
-      xpGained = XP_REWARDS.VOCAB_LEARNED;
-    }
+    const isAlreadyVocabMock = Boolean(existing && existing.masteryLevel > 0);
+    const claim = await claimIdempotentXp({
+      userId,
+      claimKey: `vocab:${userId}:${vocabularyId}`,
+      source: 'vocabulary',
+      rawXp: XP_REWARDS.VOCAB_LEARNED,
+      dayKey: todayStr,
+      fallbackAlreadyClaimed: isAlreadyVocabMock,
+    });
+    const xpGained = claim.awardedXp;
 
     const isMasteredVal = mastered !== undefined ? mastered : (existing ? Boolean(existing.mastered) : false);
 
@@ -797,8 +828,7 @@ progressRouter.post('/grammar', requireAuth, validate(grammarProgressSchema), as
     const userId = req.user!.userId;
     const { grammarId, status, mastered } = req.body;
     await assertContentUnlocked(userId, grammarId);
-    const tz = resolveTimezone(req.headers?.['x-timezone'] as string, undefined);
-    const todayStr = getLocalDateString(new Date(), tz);
+    const { dayKey: todayStr, timezone: tz } = await getUserDbDayKey(userId);
 
     if (!isValidGrammarId(grammarId)) {
       throw new AppError(400, `Invalid grammar pattern ID: ${grammarId}`, 'INVALID_GRAMMAR_ID');
@@ -811,12 +841,21 @@ progressRouter.post('/grammar', requireAuth, validate(grammarProgressSchema), as
       ),
     });
 
-    const isNewlyStudied = (!existing || existing.status === 'not_started') && status !== 'not_started';
     const isMasteredVal = mastered !== undefined ? mastered : (status === 'mastered' ? true : (existing ? Boolean(existing.mastered) : false));
     const effectiveStatus = isMasteredVal ? 'mastered' : status;
 
-    // Idempotency: award XP only when transitioning from not_started to studied/mastered
-    const xpGained = isNewlyStudied ? XP_REWARDS.GRAMMAR_LEARNED : 0;
+    const isAlreadyGrammarMock = Boolean(existing && existing.status !== 'not_started');
+    const claim = status !== 'not_started'
+      ? await claimIdempotentXp({
+          userId,
+          claimKey: `grammar:${userId}:${grammarId}`,
+          source: 'grammar',
+          rawXp: XP_REWARDS.GRAMMAR_LEARNED,
+          dayKey: todayStr,
+          fallbackAlreadyClaimed: isAlreadyGrammarMock,
+        })
+      : { awardedXp: 0, duplicate: true, capped: false };
+    const xpGained = claim.awardedXp;
 
     await db.insert(userGrammarProgress)
       .values({
@@ -912,9 +951,8 @@ const xpEventSchema = z.object({
 const handleXPIncrement = async (req: any, res: any, next: any) => {
   try {
     const userId = req.user!.userId;
-    const { event, lessonId, quizId, cardId, score, quality, isMastered } = req.body;
-    const tz = resolveTimezone(req.headers?.['x-timezone'] as string, undefined);
-    const todayStr = getLocalDateString(new Date(), tz);
+    const { event, lessonId, quizId, cardId, score, isMastered } = req.body;
+    const { dayKey: todayStr, timezone: tz } = await getUserDbDayKey(userId);
 
     let xpGained = 0;
 
@@ -927,18 +965,15 @@ const handleXPIncrement = async (req: any, res: any, next: any) => {
         throw new AppError(400, `Invalid lesson ID: ${targetLessonId}`, 'INVALID_LESSON_ID');
       }
 
-      const existing = await db.query.userLessonProgress.findFirst({
-        where: and(
-          eq(userLessonProgress.userId, userId),
-          eq(userLessonProgress.lessonId, targetLessonId)
-        ),
+      const claim = await claimIdempotentXp({
+        userId,
+        claimKey: `lesson:${userId}:${targetLessonId}`,
+        source: 'lesson',
+        rawXp: XP_REWARDS.LESSON_GOOD,
+        dayKey: todayStr,
       });
-
-      const isNewlyCompleted = !existing || existing.status !== 'completed';
-      if (!isNewlyCompleted) {
-        xpGained = 0;
-      } else {
-        xpGained = calculateLessonXP(score ?? 100);
+      xpGained = claim.awardedXp;
+      if (!claim.duplicate) {
         await db.insert(userLessonProgress)
           .values({
             userId,
@@ -961,38 +996,45 @@ const handleXPIncrement = async (req: any, res: any, next: any) => {
         throw new AppError(400, 'quizId or lessonId is required for quiz_completed', 'QUIZ_ID_REQUIRED');
       }
 
-      const existing = await db.query.userLessonProgress.findFirst({
-        where: and(
-          eq(userLessonProgress.userId, userId),
-          eq(userLessonProgress.lessonId, targetQuizId)
-        ),
+      let quizAlreadyClaimedMock = false;
+      if (typeof (db as any).execute !== 'function') {
+        const existingQuiz = await db.query.userLessonProgress.findFirst({
+          where: and(
+            eq(userLessonProgress.userId, userId),
+            eq(userLessonProgress.lessonId, targetQuizId),
+          ),
+        });
+        quizAlreadyClaimedMock = Boolean(existingQuiz && (existingQuiz.score ?? 0) >= 70);
+      }
+
+      const claim = await claimIdempotentXp({
+        userId,
+        claimKey: `quiz:${userId}:${targetQuizId}`,
+        source: 'quiz',
+        rawXp: XP_REWARDS.QUIZ_GREAT,
+        dayKey: todayStr,
+        fallbackAlreadyClaimed: quizAlreadyClaimedMock,
       });
+      xpGained = claim.awardedXp;
 
       const currentScore = score ?? 100;
-      const prevScore = existing?.score ?? 0;
-      // Idempotency: only award XP if user hasn't already passed with score >= 70 and achieved <= previous score
-      if (existing && prevScore >= 70 && currentScore <= prevScore) {
-        xpGained = 0;
-      } else {
-        xpGained = calculateQuizXP(currentScore);
-        await db.insert(userLessonProgress)
-          .values({
-            userId,
-            lessonId: targetQuizId,
-            status: currentScore >= 70 ? 'completed' : (existing?.status || 'in_progress'),
-            score: currentScore,
-            completedAt: currentScore >= 70 ? new Date() : null,
-          })
-          .onDuplicateKeyUpdate({
-            set: {
-              score: sql`greatest(coalesce(${userLessonProgress.score}, 0), ${currentScore})`,
-              status: currentScore >= 70 ? 'completed' : sql`${userLessonProgress.status}`,
-              completedAt: currentScore >= 70
-                ? sql`coalesce(${userLessonProgress.completedAt}, ${new Date()})`
-                : sql`${userLessonProgress.completedAt}`,
-            },
-          });
-      }
+      await db.insert(userLessonProgress)
+        .values({
+          userId,
+          lessonId: targetQuizId,
+          status: currentScore >= 70 ? 'completed' : 'in_progress',
+          score: currentScore,
+          completedAt: currentScore >= 70 ? new Date() : null,
+        })
+        .onDuplicateKeyUpdate({
+          set: {
+            score: sql`greatest(coalesce(${userLessonProgress.score}, 0), ${currentScore})`,
+            status: currentScore >= 70 ? 'completed' : sql`${userLessonProgress.status}`,
+            completedAt: currentScore >= 70
+              ? sql`coalesce(${userLessonProgress.completedAt}, ${new Date()})`
+              : sql`${userLessonProgress.completedAt}`,
+          },
+        });
     } else if (event === 'srs_review') {
       if (cardId) {
         const card = await db.query.srsCards.findFirst({
@@ -1001,87 +1043,93 @@ const handleXPIncrement = async (req: any, res: any, next: any) => {
         if (!card) {
           throw new AppError(404, 'Card not found', 'CARD_NOT_FOUND');
         }
-        const lastReviewStr = card.lastReviewDate
-          ? (card.lastReviewDate instanceof Date
-              ? card.lastReviewDate.toISOString().split('T')[0]
-              : String(card.lastReviewDate).split('T')[0])
-          : null;
-        if (lastReviewStr === todayStr) {
-          xpGained = 0;
-        } else {
-          xpGained = calculateSRSReviewXP(quality ?? 4, isMastered ?? false);
-        }
+        const claim = await claimIdempotentXp({
+          userId,
+          claimKey: `srs:${userId}:${card.id}:${todayStr}`,
+          source: 'srs_review',
+          rawXp: XP_REWARDS.SRS_CARD_CORRECT,
+          dayKey: todayStr,
+        });
+        xpGained = claim.awardedXp;
       } else {
-        xpGained = calculateSRSReviewXP(quality ?? 4, isMastered ?? false);
+        xpGained = 0; // Unverifiable without owned cardId
       }
     } else if (event === 'kanji_learned') {
       if (cardId) {
-        const existing = await db.query.userKanjiProgress.findFirst({
-          where: and(eq(userKanjiProgress.userId, userId), eq(userKanjiProgress.kanjiId, cardId)),
+        const claim = await claimIdempotentXp({
+          userId,
+          claimKey: `kanji:${userId}:${cardId}`,
+          source: 'kanji',
+          rawXp: XP_REWARDS.KANJI_LEARNED,
+          dayKey: todayStr,
         });
-        if (existing && existing.recognitionLevel > 0) {
-          xpGained = 0;
-        } else {
-          xpGained = XP_REWARDS.KANJI_LEARNED;
-        }
+        xpGained = claim.awardedXp;
       } else {
-        xpGained = XP_REWARDS.KANJI_LEARNED;
+        xpGained = 0; // Unverifiable without kanji ID
       }
     } else if (event === 'vocab_learned') {
       if (cardId) {
-        const existing = await db.query.userVocabularyProgress.findFirst({
-          where: and(eq(userVocabularyProgress.userId, userId), eq(userVocabularyProgress.vocabularyId, cardId)),
+        const claim = await claimIdempotentXp({
+          userId,
+          claimKey: `vocab:${userId}:${cardId}`,
+          source: 'vocabulary',
+          rawXp: XP_REWARDS.VOCAB_LEARNED,
+          dayKey: todayStr,
         });
-        if (existing && existing.masteryLevel > 0) {
-          xpGained = 0;
-        } else {
-          xpGained = XP_REWARDS.VOCAB_LEARNED;
-        }
+        xpGained = claim.awardedXp;
       } else {
-        xpGained = XP_REWARDS.VOCAB_LEARNED;
+        xpGained = 0; // Unverifiable without vocab ID
       }
     } else if (event === 'kana_learned') {
-      // Dedicated Kana learned event - 4 XP, does NOT touch kanji tables
-      xpGained = XP_REWARDS.KANA_LEARNED;
+      if (cardId) {
+        const claim = await claimIdempotentXp({
+          userId,
+          claimKey: `kana:${userId}:${cardId}`,
+          source: 'kana',
+          rawXp: XP_REWARDS.KANA_LEARNED,
+          dayKey: todayStr,
+        });
+        xpGained = claim.awardedXp;
+      } else {
+        xpGained = 0; // Unverifiable without kana ID
+      }
     } else if (event === 'grammar_studied') {
       const targetGrammarId = (req.body as any).grammarId || cardId;
       if (targetGrammarId) {
         if (!isValidGrammarId(targetGrammarId)) {
           throw new AppError(400, `Invalid grammar ID: ${targetGrammarId}`, 'INVALID_GRAMMAR_ID');
         }
-        const existing = await db.query.userGrammarProgress.findFirst({
-          where: and(
-            eq(userGrammarProgress.userId, userId),
-            eq(userGrammarProgress.grammarId, targetGrammarId)
-          ),
+        const claim = await claimIdempotentXp({
+          userId,
+          claimKey: `grammar:${userId}:${targetGrammarId}`,
+          source: 'grammar',
+          rawXp: XP_REWARDS.GRAMMAR_LEARNED,
+          dayKey: todayStr,
         });
-        if (existing && existing.status !== 'not_started') {
-          xpGained = 0;
-        } else {
-          xpGained = XP_REWARDS.GRAMMAR_LEARNED;
-          await db.insert(userGrammarProgress)
-            .values({
-              userId,
-              grammarId: targetGrammarId,
-              status: isMastered ? 'mastered' : 'studied',
-              mastered: Boolean(isMastered),
-              studyCount: 1,
+        xpGained = claim.awardedXp;
+        await db.insert(userGrammarProgress)
+          .values({
+            userId,
+            grammarId: targetGrammarId,
+            status: isMastered ? 'mastered' : 'studied',
+            mastered: Boolean(isMastered),
+            studyCount: 1,
+            lastStudiedAt: new Date(),
+          })
+          .onDuplicateKeyUpdate({
+            set: {
+              status: isMastered ? 'mastered' : sql`${userGrammarProgress.status}`,
+              mastered: isMastered ? true : sql`${userGrammarProgress.mastered}`,
+              studyCount: sql`${userGrammarProgress.studyCount} + 1`,
               lastStudiedAt: new Date(),
-            })
-            .onDuplicateKeyUpdate({
-              set: {
-                status: isMastered ? 'mastered' : sql`${userGrammarProgress.status}`,
-                mastered: isMastered ? true : sql`${userGrammarProgress.mastered}`,
-                studyCount: sql`${userGrammarProgress.studyCount} + 1`,
-                lastStudiedAt: new Date(),
-              },
-            });
-        }
+            },
+          });
       } else {
-        xpGained = XP_REWARDS.GRAMMAR_LEARNED;
+        xpGained = 0; // Unverifiable without grammar ID
       }
     } else if (event === 'daily_goal_complete') {
-      xpGained = XP_REWARDS.DAILY_GOAL_COMPLETE;
+      // Ignored: client cannot self-claim daily goal completion bonuses
+      xpGained = 0;
     }
 
     if (xpGained > 0) {

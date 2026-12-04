@@ -74,6 +74,10 @@ const envSchema = z.object({
   PLACEMENT_DAILY_CAP: z.coerce.number().int().min(1).max(50).default(3),
   PLACEMENT_MIN_DURATION_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
   PLACEMENT_ATTEMPT_EXPIRY_MINUTES: z.coerce.number().int().min(1).max(1440).default(60),
+
+  // XP & Progress Integrity (Checkpoint B3)
+  DAILY_XP_CAP: z.coerce.number().int().min(1).max(10000).default(500),
+  PROGRESS_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(5000).default(60),
 });
 
 const parsed = envSchema.safeParse(process.env);

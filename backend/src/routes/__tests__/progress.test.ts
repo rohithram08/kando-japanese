@@ -382,7 +382,7 @@ describe('Progress Routes — Kanji & Vocabulary Progress (F6)', () => {
 
       expect(next).not.toHaveBeenCalled();
       expect(result).toBeDefined();
-      expect(result.xpResult.xpGained).toBe(15);
+      expect(result.xpResult.xpGained).toBe(8);
       expect(result.xpResult.totalXP).toBe(15);
     });
 

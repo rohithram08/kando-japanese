@@ -81,6 +81,12 @@ describe.skipIf(!runMysqlSuite)('Real MySQL 8 Migration 0014 & Atomic Upsert Con
       'utf8',
     );
     await pool.query(sql0015);
+
+    const sql0016 = await fs.readFile(
+      path.resolve(process.cwd(), 'src/db/migrations/0016_checkpoint_b3_xp_integrity.sql'),
+      'utf8',
+    );
+    await pool.query(sql0016);
     dbHolder.current = drizzle(pool, { schema, mode: 'default' });
   });
 
@@ -155,5 +161,25 @@ describe.skipIf(!runMysqlSuite)('Real MySQL 8 Migration 0014 & Atomic Upsert Con
     const attemptsLeft = await dbHolder.current.query.placementAttempts.findMany();
     expect(goalsLeft).toHaveLength(0);
     expect(attemptsLeft).toHaveLength(0);
+  });
+
+  it('applies migration 0016 and enforces atomic INSERT IGNORE idempotency on xp_award_claims in MySQL 8', async () => {
+    await dbHolder.current.insert(schema.users).values({
+      id: 'u-b3-1',
+      email: 'b3-mysql@kandojapanese.cyou',
+      username: 'B3MySQL',
+      passwordHash: 'hash',
+    });
+    const [r1] = await pool.query(
+      `INSERT IGNORE INTO xp_award_claims (claim_key, user_id, source, xp_awarded, day_key) VALUES (?, ?, ?, ?, ?)`,
+      ['lesson:u-b3-1:n5-l1', 'u-b3-1', 'lesson', 25, '2026-12-04'],
+    );
+    const [r2] = await pool.query(
+      `INSERT IGNORE INTO xp_award_claims (claim_key, user_id, source, xp_awarded, day_key) VALUES (?, ?, ?, ?, ?)`,
+      ['lesson:u-b3-1:n5-l1', 'u-b3-1', 'lesson', 25, '2026-12-04'],
+    );
+    expect((r1 as any).affectedRows).toBe(1);
+    expect((r2 as any).affectedRows).toBe(0);
+    await dbHolder.current.delete(schema.users).where(eq(schema.users.id, 'u-b3-1'));
   });
 });

@@ -33,3 +33,14 @@ export const socialLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: { message: 'Too many requests, slow down a little', code: 'SOCIAL_RATE_LIMITED' } },
 });
+
+/** Per-user rate limiter for progress, SRS review, and kanji endpoints (Checkpoint B3). */
+export const progressUserLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: () => env.PROGRESS_RATE_LIMIT_PER_MIN,
+  keyGenerator: (req: any) => req.user?.userId || req.ip || 'anon',
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false, ip: false },
+  message: { error: { message: 'Too many progress updates, please slow down', code: 'PROGRESS_RATE_LIMITED' } },
+});

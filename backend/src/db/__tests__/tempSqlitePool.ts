@@ -29,6 +29,13 @@ function translateMysqlToSqlite(rawSql: string, rawParams: unknown[]): { sql: st
   const params = rawParams.map(toSqliteValue);
   let sql = rawSql.trim();
 
+  if (/INSERT IGNORE INTO\s+`?xp_award_claims`?/i.test(sql)) {
+    return {
+      sql: sql.replace(/INSERT IGNORE INTO/i, 'INSERT OR IGNORE INTO'),
+      params,
+    };
+  }
+
   // Handle atomic upsert used in authRateLimitService.ts cleanly via SQLite ON CONFLICT DO UPDATE
   if (/INSERT INTO\s+`?auth_rate_limits`?/i.test(sql) && /ON DUPLICATE KEY UPDATE/i.test(sql)) {
     const isLoginAcct = /'login_account'/i.test(sql);
@@ -124,6 +131,56 @@ function translateMysqlToSqlite(rawSql: string, rawParams: unknown[]): { sql: st
     return {
       sql: `${insertPart} ON CONFLICT(id) DO UPDATE SET target_level=excluded.target_level, category=excluded.category, question=excluded.question, question_romaji=excluded.question_romaji, options_json=excluded.options_json, correct_option_index=excluded.correct_option_index, explanation=excluded.explanation, is_active=excluded.is_active`,
       params: params.slice(0, 9),
+    };
+  }
+
+  if (/INSERT INTO\s+`?user_lesson_progress`?/i.test(sql) && /ON DUPLICATE KEY UPDATE/i.test(sql)) {
+    const idx = sql.search(/ON DUPLICATE KEY UPDATE/i);
+    const insertPart = sql.slice(0, idx).trim();
+    const qCount = (insertPart.match(/\?/g) || []).length;
+    return {
+      sql: `${insertPart} ON CONFLICT(user_id, lesson_id) DO UPDATE SET status=excluded.status, score=excluded.score, time_spent_seconds=user_lesson_progress.time_spent_seconds + excluded.time_spent_seconds, last_accessed_at=datetime('now'), completed_at=COALESCE(user_lesson_progress.completed_at, excluded.completed_at)`,
+      params: params.slice(0, qCount),
+    };
+  }
+
+  if (/INSERT INTO\s+`?user_kanji_progress`?/i.test(sql) && /ON DUPLICATE KEY UPDATE/i.test(sql)) {
+    const idx = sql.search(/ON DUPLICATE KEY UPDATE/i);
+    const insertPart = sql.slice(0, idx).trim();
+    const qCount = (insertPart.match(/\?/g) || []).length;
+    return {
+      sql: `${insertPart} ON CONFLICT(user_id, kanji_id) DO UPDATE SET recognition_level=excluded.recognition_level, mastered=excluded.mastered, review_count=user_kanji_progress.review_count + 1, last_reviewed_at=datetime('now')`,
+      params: params.slice(0, qCount),
+    };
+  }
+
+  if (/INSERT INTO\s+`?user_vocabulary_progress`?/i.test(sql) && /ON DUPLICATE KEY UPDATE/i.test(sql)) {
+    const idx = sql.search(/ON DUPLICATE KEY UPDATE/i);
+    const insertPart = sql.slice(0, idx).trim();
+    const qCount = (insertPart.match(/\?/g) || []).length;
+    return {
+      sql: `${insertPart} ON CONFLICT(user_id, vocabulary_id) DO UPDATE SET mastery_level=excluded.mastery_level, mastered=excluded.mastered, review_count=user_vocabulary_progress.review_count + 1, last_reviewed_at=datetime('now')`,
+      params: params.slice(0, qCount),
+    };
+  }
+
+  if (/INSERT INTO\s+`?user_grammar_progress`?/i.test(sql) && /ON DUPLICATE KEY UPDATE/i.test(sql)) {
+    const idx = sql.search(/ON DUPLICATE KEY UPDATE/i);
+    const insertPart = sql.slice(0, idx).trim();
+    const qCount = (insertPart.match(/\?/g) || []).length;
+    return {
+      sql: `${insertPart} ON CONFLICT(user_id, grammar_id) DO UPDATE SET status=excluded.status, mastered=excluded.mastered, study_count=user_grammar_progress.study_count + 1, last_studied_at=datetime('now')`,
+      params: params.slice(0, qCount),
+    };
+  }
+
+  if (/INSERT INTO\s+`?user_streaks`?/i.test(sql) && /ON DUPLICATE KEY UPDATE/i.test(sql)) {
+    const idx = sql.search(/ON DUPLICATE KEY UPDATE/i);
+    const insertPart = sql.slice(0, idx).trim();
+    const qCount = (insertPart.match(/\?/g) || []).length;
+    return {
+      sql: `${insertPart} ON CONFLICT(user_id, date) DO UPDATE SET lessons_completed=user_streaks.lessons_completed + excluded.lessons_completed, minutes_studied=user_streaks.minutes_studied + excluded.minutes_studied, xp=user_streaks.xp + excluded.xp`,
+      params: params.slice(0, qCount),
     };
   }
 
@@ -322,6 +379,93 @@ export async function createTempTestEnv(): Promise<TempTestEnvironment> {
       total_questions INTEGER NOT NULL,
       passed INTEGER
     );
+
+    CREATE TABLE xp_award_claims (
+      claim_key TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      source TEXT NOT NULL,
+      xp_awarded INTEGER NOT NULL,
+      day_key TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE user_vocabulary_progress (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      vocabulary_id TEXT NOT NULL,
+      mastery_level INTEGER NOT NULL DEFAULT 0,
+      mastered INTEGER DEFAULT 0,
+      review_count INTEGER DEFAULT 0,
+      last_reviewed_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, vocabulary_id)
+    );
+
+    CREATE TABLE user_grammar_progress (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      grammar_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'studied',
+      mastered INTEGER NOT NULL DEFAULT 0,
+      study_count INTEGER NOT NULL DEFAULT 1,
+      last_studied_at TEXT DEFAULT (datetime('now')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, grammar_id)
+    );
+
+    CREATE TABLE user_badges (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      badge_type TEXT NOT NULL,
+      badge_name TEXT,
+      awarded_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (user_id, badge_type)
+    );
+
+    CREATE TABLE user_reading_progress (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      story_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'in_progress',
+      last_sentence_index INTEGER NOT NULL DEFAULT 0,
+      quiz_score INTEGER DEFAULT 0,
+      completed_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (user_id, story_id)
+    );
+
+    CREATE TABLE xp_events (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      amount INTEGER NOT NULL,
+      source TEXT NOT NULL,
+      ref_id TEXT,
+      minutes INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE user_streaks (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      lessons_completed INTEGER DEFAULT 0,
+      minutes_studied INTEGER DEFAULT 0,
+      xp INTEGER DEFAULT 0,
+      PRIMARY KEY (user_id, date)
+    );
+
+    CREATE TABLE srs_cards (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      card_type TEXT NOT NULL,
+      card_ref_id TEXT NOT NULL,
+      ease_factor REAL NOT NULL DEFAULT 2.5,
+      interval_days INTEGER NOT NULL DEFAULT 0,
+      repetitions INTEGER NOT NULL DEFAULT 0,
+      next_review_date TEXT NOT NULL,
+      last_review_date TEXT,
+      is_mastered INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (user_id, card_type, card_ref_id)
+    );
   `);
 
   const poolShim: any = {
@@ -360,6 +504,14 @@ export async function createTempTestEnv(): Promise<TempTestEnvironment> {
     db,
     resetData() {
       sqlite.exec(`
+        DELETE FROM user_reading_progress;
+        DELETE FROM user_badges;
+        DELETE FROM user_grammar_progress;
+        DELETE FROM user_vocabulary_progress;
+        DELETE FROM xp_award_claims;
+        DELETE FROM xp_events;
+        DELETE FROM user_streaks;
+        DELETE FROM srs_cards;
         DELETE FROM placement_attempts;
         DELETE FROM placement_questions;
         DELETE FROM user_daily_goals;
