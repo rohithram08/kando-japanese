@@ -298,7 +298,9 @@ usersRouter.post(
 /** GET /api/users/alerts/inbox - alerts other learners sent me. Declared before '/:userId'. */
 usersRouter.get('/alerts/inbox', requireAuth, async (req, res, next) => {
   try {
-    res.json(await getInbox(req.user!.userId));
+    const limit = req.query.limit ? Number(req.query.limit) : undefined;
+    const before = typeof req.query.before === 'string' ? req.query.before : undefined;
+    res.json(await getInbox(req.user!.userId, { limit, before }));
   } catch (err) {
     next(err);
   }

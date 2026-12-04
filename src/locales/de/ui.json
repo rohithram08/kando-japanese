@@ -787,5 +787,9 @@
   "banner": {
     "streak_warn": "Schließen Sie heute eine Lektion oder einen Hör-Dojo-Dialog ab, um Ihre Serie aufrechtzuerhalten!",
     "league_callout": "Messen Sie sich mit weltweiten Japanischlernern. Schließen Sie Einheiten ab, um aufzusteigen!"
+  },
+  "alerts": {
+    "sent_note": "{name} sent you a note",
+    "view_profile": "View profile"
   }
 }

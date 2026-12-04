@@ -120,6 +120,13 @@
       "when": 1796400000000,
       "tag": "0016_checkpoint_b3_xp_integrity",
       "breakpoints": false
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1796410000000,
+      "tag": "0017_checkpoint_c_inbox_indexes",
+      "breakpoints": false
     }
   ]
 }

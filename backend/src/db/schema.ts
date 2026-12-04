@@ -260,6 +260,7 @@ export const userAlerts = mysqlTable('user_alerts', {
   readAt: timestamp('read_at'),
 }, (table) => ({
   inboxIdx: index('user_alerts_inbox_idx').on(table.recipientId, table.readAt, table.createdAt),
+  recipientCreatedIdx: index('user_alerts_recipient_created_idx').on(table.recipientId, table.createdAt),
   senderIdx: index('user_alerts_sender_idx').on(table.senderId, table.createdAt),
 }));
 

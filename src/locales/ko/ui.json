@@ -787,5 +787,9 @@
   "banner": {
     "streak_warn": "연속 학습을 유지하려면 오늘 레슨이나 리스닝 도장 대화를 완료하세요!",
     "league_callout": "전 세계 일본어 학습자들과 경쟁하세요. 세션을 완료하여 리그 순위를 올리세요!"
+  },
+  "alerts": {
+    "sent_note": "{name} sent you a note",
+    "view_profile": "View profile"
   }
 }

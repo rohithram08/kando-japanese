@@ -1,6 +1,6 @@
 /** Peer study alerts: canned messages persisted to a per-learner inbox (no free text, ever). */
 import { v4 as uuidv4 } from 'uuid';
-import { and, count, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { userAlerts, users } from '../db/schema.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -16,7 +16,8 @@ export type StudyAlertType = keyof typeof STUDY_ALERT_TYPES;
 
 export const ALERT_COOLDOWN_MS = 60_000; // same sender -> same recipient -> same type
 export const DAILY_SEND_CAP = 30; // per sender, anti-spam
-export const INBOX_LIMIT = 30;
+export const INBOX_DEFAULT_LIMIT = 20;
+export const INBOX_MAX_LIMIT = 50;
 
 /** Persists an alert after enforcing the cooldown and daily cap (durable: survives restarts / multiple instances). */
 export async function createAlert(senderId: string, recipientId: string, alertType: StudyAlertType) {
@@ -38,17 +39,37 @@ export async function createAlert(senderId: string, recipientId: string, alertTy
   return { id, sentAt: new Date(now).toISOString() };
 }
 
-export async function getInbox(userId: string, limit = INBOX_LIMIT) {
+export async function getInbox(
+  userId: string,
+  options: number | { limit?: number; before?: string } = {},
+) {
+  const opts = typeof options === 'number' ? { limit: options } : options;
+  const pageSize = Math.min(Math.max(1, Number(opts.limit ?? INBOX_DEFAULT_LIMIT)), INBOX_MAX_LIMIT);
+  const beforeDate = opts.before ? new Date(opts.before) : null;
+  const validBefore = beforeDate && !Number.isNaN(beforeDate.getTime()) ? beforeDate : null;
+
+  const whereCond = validBefore
+    ? and(eq(userAlerts.recipientId, userId), lt(userAlerts.createdAt, validBefore))
+    : eq(userAlerts.recipientId, userId);
+
   const rows = await db.select({
     id: userAlerts.id, alertType: userAlerts.alertType, createdAt: userAlerts.createdAt, readAt: userAlerts.readAt,
     senderId: users.id, senderName: users.username, avatarConfig: users.avatarConfig, avatarId: users.avatarId, avatarUrl: users.avatarUrl,
   }).from(userAlerts)
     .innerJoin(users, eq(users.id, userAlerts.senderId))
-    .where(eq(userAlerts.recipientId, userId))
+    .where(whereCond)
     .orderBy(desc(userAlerts.createdAt))
-    .limit(Math.min(Math.max(1, limit), 100));
+    .limit(pageSize + 1);
 
-  const alerts = rows.flatMap((r) => {
+  const hasMore = rows.length > pageSize;
+  const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
+  const nextCursor = hasMore && pageRows.length > 0
+    ? (pageRows[pageRows.length - 1].createdAt instanceof Date
+        ? pageRows[pageRows.length - 1].createdAt.toISOString()
+        : String(pageRows[pageRows.length - 1].createdAt))
+    : null;
+
+  const alerts = pageRows.flatMap((r) => {
     const t = STUDY_ALERT_TYPES[r.alertType as StudyAlertType];
     if (!t) return [];
     return [{
@@ -57,7 +78,7 @@ export async function getInbox(userId: string, limit = INBOX_LIMIT) {
     }];
   });
   const [unread] = await db.select({ n: count() }).from(userAlerts).where(and(eq(userAlerts.recipientId, userId), isNull(userAlerts.readAt)));
-  return { alerts, unread: Number(unread?.n ?? 0) };
+  return { alerts, unread: Number(unread?.n ?? 0), nextCursor };
 }
 
 /** Marks the given alerts (or all, when ids is omitted) as read. Only the recipient's own rows are touched. */

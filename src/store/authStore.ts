@@ -268,13 +268,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return updatedUser;
   },
 
-  // ── Refresh Profile ────────────────────────────────────
-  refreshProfile: async () => {
-    try {
-      const user = await usersApi.getProfile();
-      set({ user, profile: user });
-    } catch (err) {
-      console.warn('Failed to refresh profile:', err);
-    }
-  },
+  // ── Refresh Profile (deduped in-flight + 15s staleTime) ────────────────
+  refreshProfile: (() => {
+    let inFlight: Promise<void> | null = null;
+    let lastFetchedAt = 0;
+    const STALE_MS = 15_000;
+    return async (force = false) => {
+      if (inFlight) return inFlight;
+      if (!force && Date.now() - lastFetchedAt < STALE_MS) return;
+      inFlight = (async () => {
+        try {
+          const user = await usersApi.getProfile();
+          lastFetchedAt = Date.now();
+          set({ user, profile: user });
+        } catch (err) {
+          console.warn('Failed to refresh profile:', err);
+        } finally {
+          inFlight = null;
+        }
+      })();
+      return inFlight;
+    };
+  })(),
 }));

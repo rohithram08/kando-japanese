@@ -10,16 +10,17 @@ export const leagueKeys = {
   global: (userId) => ['league', 'global', userId],
 }
 
-/** Current league + standings. Refreshes every minute and when the tab regains focus. */
+/** Current league + standings. Refreshes every 2 minutes while visible; no focus storm. */
 export function useLeague({ enabled = true, poll = true } = {}) {
   const userId = useAuthStore((s) => s.user?.id)
   return useQuery({
     queryKey: leagueKeys.me(userId),
     queryFn: getLeague,
     enabled: !!userId && enabled,
-    staleTime: 30_000,
-    refetchInterval: poll ? 60_000 : false,
-    refetchOnWindowFocus: true,
+    staleTime: 60_000,
+    refetchInterval: poll ? 120_000 : false,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
   })
 }
 

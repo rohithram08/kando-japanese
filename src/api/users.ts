@@ -118,9 +118,19 @@ export interface InboxAlert {
   sender: { id: string; name: string };
 }
 
-/** Study alerts other learners sent me. */
-export function getAlertInbox(): Promise<{ alerts: InboxAlert[]; unread: number }> {
-  return get<{ alerts: InboxAlert[]; unread: number }>('/users/alerts/inbox');
+/** Study alerts other learners sent me (paginated). */
+export function getAlertInbox(options?: { limit?: number; before?: string }): Promise<{
+  alerts: InboxAlert[];
+  unread: number;
+  nextCursor?: string | null;
+}> {
+  const params = new URLSearchParams();
+  if (options?.limit) params.set('limit', String(options.limit));
+  if (options?.before) params.set('before', options.before);
+  const qs = params.toString();
+  return get<{ alerts: InboxAlert[]; unread: number; nextCursor?: string | null }>(
+    `/users/alerts/inbox${qs ? `?${qs}` : ''}`,
+  );
 }
 
 /** Mark alerts read (all when ids is omitted). */

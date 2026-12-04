@@ -787,5 +787,9 @@
   "banner": {
     "streak_warn": "¡Completa una lección o diálogo de Listening Dojo hoy para mantener tu racha viva!",
     "league_callout": "Compite con estudiantes de japonés de todo el mundo. ¡Completa sesiones para subir de rango!"
+  },
+  "alerts": {
+    "sent_note": "{name} sent you a note",
+    "view_profile": "View profile"
   }
 }

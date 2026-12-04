@@ -787,5 +787,9 @@
   "banner": {
     "streak_warn": "今天完成一堂课或听力道场对话，保持打卡连胜！",
     "league_callout": "与全球日语学习者一较高下。完成练习提升联赛排名！"
+  },
+  "alerts": {
+    "sent_note": "{name} sent you a note",
+    "view_profile": "View profile"
   }
 }

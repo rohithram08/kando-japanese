@@ -87,6 +87,12 @@ describe.skipIf(!runMysqlSuite)('Real MySQL 8 Migration 0014 & Atomic Upsert Con
       'utf8',
     );
     await pool.query(sql0016);
+
+    const sql0017 = await fs.readFile(
+      path.resolve(process.cwd(), 'src/db/migrations/0017_checkpoint_c_inbox_indexes.sql'),
+      'utf8',
+    );
+    await pool.query(sql0017);
     dbHolder.current = drizzle(pool, { schema, mode: 'default' });
   });
 

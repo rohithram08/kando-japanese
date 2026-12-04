@@ -420,6 +420,16 @@ export async function createTempTestEnv(): Promise<TempTestEnvironment> {
       UNIQUE (user_id, badge_type)
     );
 
+    CREATE TABLE user_alerts (
+      id TEXT PRIMARY KEY,
+      recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      alert_type TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      read_at TEXT
+    );
+    CREATE INDEX user_alerts_recipient_created_idx ON user_alerts (recipient_id, created_at);
+
     CREATE TABLE user_reading_progress (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -504,6 +514,7 @@ export async function createTempTestEnv(): Promise<TempTestEnvironment> {
     db,
     resetData() {
       sqlite.exec(`
+        DELETE FROM user_alerts;
         DELETE FROM user_reading_progress;
         DELETE FROM user_badges;
         DELETE FROM user_grammar_progress;

@@ -787,5 +787,9 @@
   "banner": {
     "streak_warn": "Hoàn thành bài học hoặc đoạn đối thoại Listening Dojo hôm nay để giữ chuỗi học tập!",
     "league_callout": "Cạnh tranh với người học tiếng Nhật toàn cầu. Hoàn thành bài để thăng hạng liên đoàn!"
+  },
+  "alerts": {
+    "sent_note": "{name} sent you a note",
+    "view_profile": "View profile"
   }
 }
