@@ -5,30 +5,42 @@ export class AppError extends Error {
   constructor(
     public statusCode: number,
     public message: string,
-    public code?: string,
-    public details?: unknown
+    public code: string = 'INTERNAL_ERROR',
+    public details?: unknown,
   ) {
     super(message);
     this.name = 'AppError';
   }
 }
 
-export function errorHandler(err: Error, _req: Request, res: Response, _next: NextFunction): void {
+export function errorHandler(
+  err: Error | AppError,
+  req: Request,
+  res: Response,
+  _next: NextFunction,
+): void {
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
       error: {
         message: err.message,
-        code: err.code || 'ERROR',
-        ...(env.NODE_ENV === 'development' && { details: err.details }),
+        code: err.code,
+        ...(env.NODE_ENV !== 'production' && err.details ? { details: err.details } : {}),
       },
     });
     return;
   }
 
-  console.error('Unhandled error:', err);
+  // Never log req.body, headers, cookies, passwords, or full raw error objects containing request payloads
+  console.error('[errorHandler] Unhandled error', {
+    method: req.method,
+    path: req.path,
+    name: err?.name || 'Error',
+    message: err?.message || 'Unexpected error',
+  });
+
   res.status(500).json({
     error: {
-      message: env.NODE_ENV === 'production' ? 'Internal server error' : err.message,
+      message: 'An unexpected error occurred',
       code: 'INTERNAL_ERROR',
     },
   });

@@ -280,79 +280,172 @@ describe('Users Routes — Backend API', () => {
       expect(jsonResult.avatarId).toBe('avatar-5');
       expect(jsonResult.avatarUrl).toBeNull();
     });
+
+    it('ignores studyLevel and currentLevel in PUT /profile (prevents self-escalation)', async () => {
+      const handler = getRouteHandler('/profile', 'put');
+      const req: any = {
+        user: { userId: 'u-123' },
+        body: {
+          username: 'KenjiHonest',
+          studyLevel: 'N1',
+          currentLevel: 'N1',
+        },
+      };
+      let jsonResult: any = null;
+      const setMock = vi.fn(() => ({ where: vi.fn().mockResolvedValue([{}]) }));
+      vi.mocked(db.update).mockReturnValueOnce({ set: setMock } as any);
+      vi.mocked(db.query.users.findFirst).mockResolvedValue({
+        id: 'u-123',
+        username: 'KenjiHonest',
+        studyLevel: 'N5',
+        currentLevel: 'N5',
+      } as any);
+
+      await handler(req, { json: (d: any) => { jsonResult = d; } }, vi.fn());
+
+      expect(setMock).toHaveBeenCalledWith(
+        expect.not.objectContaining({ studyLevel: 'N1', currentLevel: 'N1' }),
+      );
+      expect(jsonResult.studyLevel).toBe('N5');
+    });
   });
 
-  describe('GET /:userId', () => {
-    it('returns public profile for an existing user', async () => {
-      const handler = getRouteHandler('/:userId', 'get');
-      const req: any = { params: { userId: 'u-123' } };
-      let jsonResult: any = null;
-      const res: any = {
-        json: (data: any) => { jsonResult = data; },
+  describe('POST /qualify-placement', () => {
+    it('fails closed with 503 PLACEMENT_UNAVAILABLE even when client submits 100% score', async () => {
+      const handler = getRouteHandler('/qualify-placement', 'post');
+      const req: any = {
+        user: { userId: 'u-123' },
+        body: { targetLevel: 'N1', score: 5, totalQuestions: 5 },
       };
       const next = vi.fn();
 
-      vi.mocked(db.query.users.findFirst).mockResolvedValue({
+      await handler(req, { json: vi.fn() }, next);
+
+      expect(db.update).not.toHaveBeenCalled();
+      expect(next).toHaveBeenCalledTimes(1);
+      const err = next.mock.calls[0][0];
+      expect(err).toBeInstanceOf(AppError);
+      expect(err.statusCode).toBe(503);
+      expect(err.code).toBe('PLACEMENT_UNAVAILABLE');
+    });
+  });
+
+  describe('GET /:userId', () => {
+    const sampleUser = {
+      id: 'u-123',
+      email: 'private@test.com',
+      username: 'Kenji',
+      passwordHash: 'secret-hash',
+      nativeLanguage: 'English',
+      currentLevel: 'N4',
+      avatarUrl: '/storage/avatars/u-123/avatar.jpg',
+      avatarId: null,
+      avatarConfig: null,
+      xpPoints: 1200,
+      streakDays: 7,
+      leagueOptOut: false,
+      googleId: null,
+      createdAt: new Date('2026-01-01'),
+      updatedAt: new Date('2026-01-01'),
+    };
+
+    it('returns ONLY minimal public fields when unauthenticated (no XP, streaks, activity, study hours, or nativeLanguage)', async () => {
+      const handler = getRouteHandler('/:userId', 'get');
+      const req: any = { params: { userId: 'u-123' } };
+      let jsonResult: any = null;
+      const next = vi.fn();
+
+      vi.mocked(db.query.users.findFirst).mockResolvedValue(sampleUser as any);
+
+      await handler(req, { json: (d: any) => { jsonResult = d; } }, next);
+
+      expect(next).not.toHaveBeenCalled();
+      expect(jsonResult).toEqual({
         id: 'u-123',
-        email: 'private@test.com',
         username: 'Kenji',
-        passwordHash: 'secret-hash',
-        nativeLanguage: 'English',
         currentLevel: 'N4',
         avatarUrl: '/storage/avatars/u-123/avatar.jpg',
         avatarId: null,
-        xpPoints: 1200,
-        streakDays: 7,
-        googleId: null,
-        createdAt: new Date('2026-01-01'),
-        updatedAt: new Date('2026-01-01'),
-      } as any);
-
-      await handler(req, res, next);
-
-      expect(next).not.toHaveBeenCalled();
-      expect(jsonResult).toBeDefined();
-      expect(jsonResult.id).toBe('u-123');
-      expect(jsonResult.username).toBe('Kenji');
-      expect(jsonResult.xpPoints).toBe(1200);
-      expect(jsonResult.streakDays).toBe(7);
-      expect(jsonResult.currentLevel).toBe('N4');
-      // Password and private fields MUST be stripped
+        avatarConfig: null,
+        followersCount: 3,
+        followingCount: 2,
+      });
+      // Auth-only, self-only, and private fields MUST be omitted
+      expect(jsonResult.xpPoints).toBeUndefined();
+      expect(jsonResult.streakDays).toBeUndefined();
+      expect(jsonResult.lessonsCount).toBeUndefined();
+      expect(jsonResult.kanjiCount).toBeUndefined();
+      expect(jsonResult.vocabCount).toBeUndefined();
+      expect(jsonResult.createdAt).toBeUndefined();
+      expect(jsonResult.isFollowing).toBeUndefined();
+      expect(jsonResult.isSelf).toBeUndefined();
+      expect(jsonResult.verifiedStudyHours).toBeUndefined();
+      expect(jsonResult.nativeLanguage).toBeUndefined();
       expect(jsonResult.passwordHash).toBeUndefined();
       expect(jsonResult.email).toBeUndefined();
-      expect(jsonResult.googleId).toBeUndefined();
-      expect(jsonResult).toMatchObject({ followersCount: 3, followingCount: 2, isFollowing: false, isSelf: false });
     });
 
-    it('reports isFollowing for a signed-in viewer', async () => {
+    it('returns progress & social fields (without verifiedStudyHours or nativeLanguage) for another signed-in user', async () => {
       const handler = getRouteHandler('/:userId', 'get');
       const req: any = { params: { userId: 'u-123' }, user: { userId: 'viewer-1' } };
       let jsonResult: any = null;
-      const res: any = { json: (d: any) => { jsonResult = d; } };
-      vi.mocked(db.query.users.findFirst).mockResolvedValue({ id: 'u-123', username: 'Kenji', leagueOptOut: false, createdAt: new Date() } as any);
-      await handler(req, res, vi.fn());
-      expect(jsonResult.isFollowing).toBe(true);
+      vi.mocked(db.query.users.findFirst).mockResolvedValue(sampleUser as any);
+
+      await handler(req, { json: (d: any) => { jsonResult = d; } }, vi.fn());
+
+      expect(jsonResult).toMatchObject({
+        id: 'u-123',
+        username: 'Kenji',
+        currentLevel: 'N4',
+        xpPoints: 1200,
+        streakDays: 7,
+        lessonsCount: 5,
+        kanjiCount: 5,
+        vocabCount: 5,
+        followersCount: 3,
+        followingCount: 2,
+        isFollowing: true,
+        isSelf: false,
+      });
+      expect(jsonResult.createdAt).toBeDefined();
+      expect(jsonResult.verifiedStudyHours).toBeUndefined();
+      expect(jsonResult.nativeLanguage).toBeUndefined();
     });
 
-    it('hides opted-out (private) learners from everyone but themselves', async () => {
+    it('includes verifiedStudyHours ONLY when viewing own profile (isSelf=true)', async () => {
       const handler = getRouteHandler('/:userId', 'get');
-      const priv = { id: 'u-private', username: 'Hidden', leagueOptOut: true, createdAt: new Date() } as any;
+      const req: any = { params: { userId: 'u-123' }, user: { userId: 'u-123' } };
+      let jsonResult: any = null;
+      vi.mocked(db.query.users.findFirst).mockResolvedValue(sampleUser as any);
 
-      vi.mocked(db.query.users.findFirst).mockResolvedValue(priv);
+      await handler(req, { json: (d: any) => { jsonResult = d; } }, vi.fn());
+
+      expect(jsonResult.isSelf).toBe(true);
+      expect(jsonResult.isFollowing).toBe(false);
+      expect(jsonResult.verifiedStudyHours).toMatchObject({ totalHours: 12.5, totalSessions: 14 });
+      expect(jsonResult.nativeLanguage).toBeUndefined();
+    });
+
+    it('hides opted-out (private) learners with identical 404 User not found from everyone except themselves', async () => {
+      const handler = getRouteHandler('/:userId', 'get');
+      const priv = { ...sampleUser, id: 'u-private', username: 'Hidden', leagueOptOut: true };
+
+      vi.mocked(db.query.users.findFirst).mockResolvedValue(priv as any);
       const nextOther = vi.fn();
       await handler({ params: { userId: 'u-private' }, user: { userId: 'someone-else' } }, { json: vi.fn() }, nextOther);
-      expect(nextOther.mock.calls[0][0]).toMatchObject({ statusCode: 404 });
+      expect(nextOther.mock.calls[0][0]).toMatchObject({ statusCode: 404, message: 'User not found', code: 'USER_NOT_FOUND' });
 
       const nextAnon = vi.fn();
       await handler({ params: { userId: 'u-private' } }, { json: vi.fn() }, nextAnon);
-      expect(nextAnon.mock.calls[0][0]).toMatchObject({ statusCode: 404 });
+      expect(nextAnon.mock.calls[0][0]).toMatchObject({ statusCode: 404, message: 'User not found', code: 'USER_NOT_FOUND' });
 
       let own: any = null;
       await handler({ params: { userId: 'u-private' }, user: { userId: 'u-private' } }, { json: (d: any) => { own = d; } }, vi.fn());
       expect(own).toMatchObject({ id: 'u-private', isSelf: true });
+      expect(own.verifiedStudyHours).toBeDefined();
     });
 
-    it('returns AppError 404 when user is not found', async () => {
+    it('returns identical AppError 404 when user is not found', async () => {
       const handler = getRouteHandler('/:userId', 'get');
       const req: any = { params: { userId: 'non-existent' } };
       const res: any = { json: vi.fn() };
@@ -367,6 +460,7 @@ describe('Users Routes — Backend API', () => {
       expect(err).toBeInstanceOf(AppError);
       expect(err.statusCode).toBe(404);
       expect(err.message).toBe('User not found');
+      expect(err.code).toBe('USER_NOT_FOUND');
     });
   });
 

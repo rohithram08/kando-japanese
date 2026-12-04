@@ -673,7 +673,8 @@
     "privacy_title": "Privacy Protection:",
     "privacy_body": "Direct free-text chat and personal contact information are kept strictly confidential to protect all learners.",
     "alert_sent": "Alert sent",
-    "alert_failed": "Could not send alert"
+    "alert_failed": "Could not send alert",
+    "sign_in_for_stats": "Sign in to view detailed learning stats and send study cheers"
   },
   "grammar": {
     "examples": "Examples",
@@ -708,7 +709,11 @@
     "submit": "Submit Test",
     "summary_breakdown": "Test Summary",
     "try_again": "Try Again",
-    "save_failed": "Could not save your result. Please try again."
+    "save_failed": "Could not save your result. Please try again.",
+    "unavailable_title": "Placement Test",
+    "unavailable_badge": "Placement test temporarily unavailable",
+    "temporarily_unavailable": "Placement test temporarily unavailable",
+    "server_grading_notice": "We are upgrading level qualification to secure server-side verification. Your unlocked curriculum and saved progress remain completely safe while this upgrade finishes."
   },
   "vocab": {
     "example_sentence": "Example Sentence",

@@ -13,9 +13,12 @@
     "db:migrate:reading": "tsx migrate-reading.ts",
     "db:push": "drizzle-kit push",
     "content:index": "tsx scripts/generate-content-index.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:mysql": "TEST_MYSQL_HOST=127.0.0.1 TEST_MYSQL_PORT=3307 TEST_MYSQL_USER=root TEST_MYSQL_PASSWORD=test_root_password vitest run src/db/__tests__/mysqlReal.test.ts"
   },
   "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
+    "@vercel/functions": "^3.12.1",
     "axios": "^1.7.9",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.6",

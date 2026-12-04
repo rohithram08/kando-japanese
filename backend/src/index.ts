@@ -3,8 +3,9 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import path from 'path';
-import { env } from './config/env.js';
-import { errorHandler } from './middleware/errorHandler.js';
+import { env, getAllowedOrigins } from './config/env.js';
+import { AppError, errorHandler } from './middleware/errorHandler.js';
+import { ensureCsrfCookie, csrfAndOriginProtection } from './middleware/csrf.js';
 import { generalLimiter } from './middleware/rateLimit.js';
 import { authRouter } from './routes/auth.js';
 import { usersRouter } from './routes/users.js';
@@ -14,6 +15,7 @@ import { srsRouter } from './routes/srs.js';
 import { quizRouter } from './routes/quiz.js';
 import { aiRouter } from './routes/ai.js';
 import { senseiRouter } from './routes/sensei.js';
+import { internalRouter } from './routes/internal.js';
 
 const app = express();
 
@@ -24,15 +26,17 @@ app.set('trust proxy', 1);
 // ─── Security ────────────────────────────────────────────────────────────────
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
+  referrerPolicy: { policy: 'no-referrer' },
 }));
-const ALLOWED_CORS_ORIGINS = Array.from(new Set([
-  ...env.CORS_ORIGINS.split(',').map(s => s.trim()).filter(Boolean),
-  'https://kandojapanese.cyou',
-  'https://www.kandojapanese.cyou',
-  'https://kandojapanese.vercel.app',
-]));
 app.use(cors({
-  origin: ALLOWED_CORS_ORIGINS,
+  origin: (origin, callback) => {
+    const allowed = getAllowedOrigins();
+    if (!origin || allowed.has(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(new AppError(403, 'Origin not allowed by CORS policy', 'CORS_ORIGIN_DENIED'));
+  },
   credentials: true,
 }));
 app.use(generalLimiter);
@@ -48,6 +52,8 @@ app.use('/api/storage', express.static(uploadsDir));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+app.use(ensureCsrfCookie);
+app.use(csrfAndOriginProtection);
 
 // ─── Health Check ────────────────────────────────────────────────────────────
 app.get('/api/health', (_req, res) => {
@@ -78,6 +84,7 @@ app.use('/api/league', leagueRouter);
 app.use('/api/social', socialRouter);
 app.use('/api/learning', learningRouter);
 app.use('/api/listening', listeningRouter);
+app.use('/api/internal', internalRouter);
 
 // ─── Error Handler ───────────────────────────────────────────────────────────
 app.use(errorHandler);

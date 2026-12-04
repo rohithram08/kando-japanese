@@ -94,13 +94,14 @@ export default function UserProfilePage() {
           following: data.followingCount ?? 0,
           isFollowing: Boolean(data.isFollowing),
           isSelfProfile: Boolean(data.isSelf),
+          hasDetailedStats: data.xpPoints !== undefined,
           level: data.currentLevel || 'N5',
-          xp: data.xpPoints || 0,
-          streak: data.streakDays || 0,
-          joined: data.createdAt ? new Date(data.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : t('user_profile.recently', 'Recently'),
-          lessons: data.lessonsCount || 0,
-          kanji: data.kanjiCount || 0,
-          vocab: data.vocabCount || 0,
+          xp: data.xpPoints ?? null,
+          streak: data.streakDays ?? null,
+          joined: data.createdAt ? new Date(data.createdAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) : null,
+          lessons: data.lessonsCount ?? null,
+          kanji: data.kanjiCount ?? null,
+          vocab: data.vocabCount ?? null,
           verifiedStudyHours: data.verifiedStudyHours || null,
         })
         setFollowerCount(data.followersCount ?? 0)
@@ -152,12 +153,14 @@ export default function UserProfilePage() {
     )
   }
 
-  const stats = [
-    { label: t('common.level', 'Level'), value: profile.level, icon: Trophy, color: 'text-yellow-500', bg: 'bg-yellow-50 dark:bg-yellow-500/10' },
-    { label: t('profile.total_xp', 'XP'), value: profile.xp.toLocaleString(), icon: Star, color: 'text-purple-500', bg: 'bg-purple-50 dark:bg-purple-500/10' },
-    { label: t('profile.day_streak', 'Streak'), value: `${profile.streak} days`, icon: Flame, color: 'text-orange-500', bg: 'bg-orange-50 dark:bg-orange-500/10' },
-    { label: t('profile.lessons_done', 'Stories'), value: profile.lessons, icon: Calendar, color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-500/10' },
-  ]
+  const stats = profile.hasDetailedStats
+    ? [
+        { label: t('common.level', 'Level'), value: profile.level, icon: Trophy, color: 'text-yellow-500', bg: 'bg-yellow-50 dark:bg-yellow-500/10' },
+        { label: t('profile.total_xp', 'XP'), value: Number(profile.xp || 0).toLocaleString(), icon: Star, color: 'text-purple-500', bg: 'bg-purple-50 dark:bg-purple-500/10' },
+        { label: t('profile.day_streak', 'Streak'), value: `${profile.streak || 0} days`, icon: Flame, color: 'text-orange-500', bg: 'bg-orange-50 dark:bg-orange-500/10' },
+        { label: t('profile.lessons_done', 'Stories'), value: profile.lessons || 0, icon: Calendar, color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-500/10' },
+      ]
+    : []
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 pb-12 px-4 sm:px-0">
@@ -194,24 +197,30 @@ export default function UserProfilePage() {
               <h1 className="text-2xl font-bold text-foreground">
                 {profile.name}
               </h1>
-              <div className="flex items-center justify-center sm:justify-start gap-3 mt-1.5 text-muted-foreground">
-                <div className="flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5" />
-                  <span className="text-sm">{t('profile.member_since', { date: profile.joined }, `Joined ${profile.joined}`)}</span>
+              {profile.joined && (
+                <div className="flex items-center justify-center sm:justify-start gap-3 mt-1.5 text-muted-foreground">
+                  <div className="flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span className="text-sm">{t('profile.member_since', { date: profile.joined }, `Joined ${profile.joined}`)}</span>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Badges */}
               <div className="flex items-center justify-center sm:justify-start gap-2 mt-3 flex-wrap">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300 dark:border dark:border-purple-500/20">
                   🎓 {profile.level}
                 </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300 dark:border dark:border-orange-500/20">
-                  🔥 {profile.streak} {t('profile.day_streak', 'Day Streak')}
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border dark:border-emerald-500/20">
-                  ⭐ {profile.xp.toLocaleString()} XP
-                </span>
+                {profile.hasDetailedStats && (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300 dark:border dark:border-orange-500/20">
+                      🔥 {profile.streak} {t('profile.day_streak', 'Day Streak')}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 dark:border dark:border-emerald-500/20">
+                      ⭐ {Number(profile.xp || 0).toLocaleString()} XP
+                    </span>
+                  </>
+                )}
               </div>
 
               {/* Social: counts + follow */}
@@ -239,70 +248,86 @@ export default function UserProfilePage() {
         <div className="absolute inset-0 rounded-2xl border border-border pointer-events-none" />
       </motion.div>
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {stats.map((stat, i) => (
+      {/* Stats Grid (signed-in viewers only) */}
+      {profile.hasDetailedStats ? (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {stats.map((stat, i) => (
+              <motion.div
+                key={stat.label}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 + i * 0.08 }}
+                className="rounded-2xl border p-4 shadow-sm bg-surface border-border"
+              >
+                <div className="flex flex-col gap-3">
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${stat.bg}`}>
+                    <stat.icon className={`w-5 h-5 ${stat.color}`} />
+                  </div>
+                  <div>
+                    <div className="text-2xl font-bold text-foreground">
+                      {stat.value}
+                    </div>
+                    <div className="text-[11px] font-medium mt-0.5 text-muted-foreground">
+                      {stat.label}
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+
+          {/* Learning Progress */}
           <motion.div
-            key={stat.label}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 + i * 0.08 }}
-            className="rounded-2xl border p-4 shadow-sm bg-surface border-border"
+            transition={{ delay: 0.4 }}
+            className="rounded-2xl border p-5 shadow-sm bg-surface border-border"
           >
-            <div className="flex flex-col gap-3">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${stat.bg}`}>
-                <stat.icon className={`w-5 h-5 ${stat.color}`} />
-              </div>
-              <div>
-                <div className="text-2xl font-bold text-foreground">
-                  {stat.value}
+            <h3 className="text-sm font-bold mb-3 text-foreground">
+              📊 {t('profile.skill_overview', 'Learning Progress')}
+            </h3>
+            <div className="space-y-3">
+              {[
+                { label: t('profile.kanji_learned', 'Kanji Learned'), value: profile.kanji || 0, max: 200, color: 'bg-amber-500' },
+                { label: t('skill.vocab', 'Vocabulary Learned'), value: profile.vocab || 0, max: 500, color: 'bg-emerald-500' },
+                { label: t('profile.lessons_done', 'Stories Read'), value: profile.lessons || 0, max: 120, color: 'bg-purple-500' },
+              ].map((item, i) => (
+                <div key={i}>
+                  <div className="flex justify-between mb-1">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {item.label}
+                    </span>
+                    <span className="text-xs font-bold text-foreground/80">
+                      {item.value}/{item.max}
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full overflow-hidden bg-muted">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${Math.min((item.value / item.max) * 100, 100)}%` }}
+                      transition={{ duration: 1, delay: 0.5 + i * 0.2, ease: 'easeOut' }}
+                      className={`h-full rounded-full ${item.color}`}
+                    />
+                  </div>
                 </div>
-                <div className="text-[11px] font-medium mt-0.5 text-muted-foreground">
-                  {stat.label}
-                </div>
-              </div>
+              ))}
             </div>
           </motion.div>
-        ))}
-      </div>
-
-      {/* Learning Progress */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4 }}
-        className="rounded-2xl border p-5 shadow-sm bg-surface border-border"
-      >
-        <h3 className="text-sm font-bold mb-3 text-foreground">
-          📊 {t('profile.skill_overview', 'Learning Progress')}
-        </h3>
-        <div className="space-y-3">
-          {[
-            { label: t('profile.kanji_learned', 'Kanji Learned'), value: profile.kanji, max: 200, color: 'bg-amber-500' },
-            { label: t('skill.vocab', 'Vocabulary Learned'), value: profile.vocab || 0, max: 500, color: 'bg-emerald-500' },
-            { label: t('profile.lessons_done', 'Stories Read'), value: profile.lessons, max: 120, color: 'bg-purple-500' },
-          ].map((item, i) => (
-            <div key={i}>
-              <div className="flex justify-between mb-1">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {item.label}
-                </span>
-                <span className="text-xs font-bold text-foreground/80">
-                  {item.value}/{item.max}
-                </span>
-              </div>
-              <div className="h-2 rounded-full overflow-hidden bg-muted">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${Math.min((item.value / item.max) * 100, 100)}%` }}
-                  transition={{ duration: 1, delay: 0.5 + i * 0.2, ease: 'easeOut' }}
-                  className={`h-full rounded-full ${item.color}`}
-                />
-              </div>
-            </div>
-          ))}
+        </>
+      ) : (
+        <div className="rounded-2xl border p-5 shadow-sm bg-surface border-border text-center space-y-2">
+          <p className="text-sm font-semibold text-foreground">
+            {t('user_profile.sign_in_for_stats', 'Sign in to view detailed learning stats and send study cheers')}
+          </p>
+          <Link
+            to="/login"
+            className="inline-flex items-center justify-center px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 text-white hover:bg-purple-700 transition-colors"
+          >
+            {t('nav.login', 'Log in')}
+          </Link>
         </div>
-      </motion.div>
+      )}
 
       {/* ── Verified Active Study Hours & Homework Tracker (Teacher Verification) ── */}
       {profile.verifiedStudyHours && (
@@ -378,7 +403,7 @@ export default function UserProfilePage() {
       )}
 
       {/* ── Friendly Study Alert & Nudge System (Confidential & Harassment-Free) ── */}
-      {!isSelf && (
+      {currentUser && !isSelf && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

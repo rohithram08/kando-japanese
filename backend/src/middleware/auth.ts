@@ -1,11 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
-import { env } from '../config/env.js';
 import { AppError } from './errorHandler.js';
+import { getCookieNames } from '../config/cookies.js';
+import { isSessionFamilyActive, verifyAccessJwt } from '../services/sessionService.js';
 
 export interface AuthPayload {
   userId: string;
   email: string;
+  familyId: string;
 }
 
 declare global {
@@ -16,46 +17,73 @@ declare global {
   }
 }
 
-export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+/**
+ * Requires a valid short-lived access token in the HttpOnly access cookie backed by an
+ * active (non-revoked) session family. Legacy `token` cookies and Bearer tokens are ignored/rejected.
+ */
+export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  const { access: accessCookieName } = getCookieNames();
+  const accessToken = req.cookies?.[accessCookieName];
+
+  if (!accessToken || typeof accessToken !== 'string') {
+    next(new AppError(401, 'Authentication required', 'AUTH_REQUIRED'));
+    return;
+  }
+
+  const payload = verifyAccessJwt(accessToken);
+  if (!payload) {
+    next(new AppError(401, 'Invalid or expired session', 'INVALID_TOKEN'));
+    return;
+  }
+
   try {
-    // Check cookie first, then Authorization header
-    const token = req.cookies?.token || extractBearerToken(req.headers.authorization);
-
-    if (!token) {
-      throw new AppError(401, 'Authentication required', 'AUTH_REQUIRED');
+    const active = await isSessionFamilyActive(payload.fid);
+    if (!active) {
+      next(new AppError(401, 'Session has been revoked', 'SESSION_REVOKED'));
+      return;
     }
 
-    const payload = jwt.verify(token, env.JWT_SECRET) as AuthPayload;
-    req.user = payload;
+    req.user = {
+      userId: payload.userId,
+      email: payload.email,
+      familyId: payload.fid,
+    };
     next();
-  } catch (error) {
-    if (error instanceof AppError) {
-      next(error);
-      return;
-    }
-    if (error instanceof jwt.JsonWebTokenError) {
-      next(new AppError(401, 'Invalid or expired token', 'INVALID_TOKEN'));
-      return;
-    }
-    next(error);
+  } catch (err) {
+    next(err);
   }
 }
 
-function extractBearerToken(header?: string): string | null {
-  if (!header || !header.startsWith('Bearer ')) return null;
-  return header.slice(7);
-}
-
 /**
- * Like requireAuth but never rejects: attaches req.user when a valid token is present and
- * continues anonymously otherwise. For endpoints that are public but personalise for members.
+ * Optional auth middleware for public routes that enhance responses when logged in.
+ * Rejects/ignores legacy `token` cookies cleanly.
  */
-export function optionalAuth(req: Request, _res: Response, next: NextFunction): void {
+export async function optionalAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  const { access: accessCookieName } = getCookieNames();
+  const accessToken = req.cookies?.[accessCookieName];
+
+  if (!accessToken || typeof accessToken !== 'string') {
+    next();
+    return;
+  }
+
+  const payload = verifyAccessJwt(accessToken);
+  if (!payload) {
+    next();
+    return;
+  }
+
   try {
-    const token = req.cookies?.token || extractBearerToken(req.headers.authorization);
-    if (token) req.user = jwt.verify(token, env.JWT_SECRET) as AuthPayload;
+    const active = await isSessionFamilyActive(payload.fid);
+    if (active) {
+      req.user = {
+        userId: payload.userId,
+        email: payload.email,
+        familyId: payload.fid,
+      };
+    }
   } catch {
-    // invalid / expired token: treat as anonymous
+    // Non-fatal for optionalAuth
   }
   next();
 }

@@ -1,0 +1,55 @@
+name: Backend Tests (SQLite + Real MySQL 8)
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test_root_password
+          MYSQL_DATABASE: nihongo_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ptest_root_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Typecheck and build backend
+        run: |
+          npx tsc --noEmit
+          npm run build
+
+      - name: Run full backend Vitest suite (including mysqlReal.test.ts)
+        env:
+          TEST_MYSQL_HOST: 127.0.0.1
+          TEST_MYSQL_PORT: '3306'
+          TEST_MYSQL_USER: root
+          TEST_MYSQL_PASSWORD: test_root_password
+          TEST_MYSQL_DATABASE: nihongo_test
+        run: npx vitest run --reporter=dot

@@ -307,13 +307,28 @@ export default function SettingsPage() {
                     <p className="text-xs font-bold text-foreground">Password & Access</p>
                     <p className="text-xs text-muted-foreground mt-0.5">Change your password or request a secure reset link</p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/reset-password')}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-border bg-surface hover:bg-muted text-foreground transition-colors"
-                  >
-                    Change Password
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/reset-password')}
+                      className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-border bg-surface hover:bg-muted text-foreground transition-colors"
+                    >
+                      Change Password
+                    </button>
+                    {user && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await useAuthStore.getState().logoutAll()
+                          toast.success('Signed out from all devices')
+                          navigate('/login')
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl text-xs font-semibold border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-700 dark:text-red-300 transition-colors"
+                      >
+                        Log Out Everywhere
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </SectionCard>
@@ -361,7 +376,7 @@ export default function SettingsPage() {
                 label={t('settings.study_level', 'Study Level')}
                 description={t(
                   'settings.study_level_desc',
-                  'Lessons, Grammar, Vocabulary, Kanji and Graded Reader show content up to this level. Higher levels unlock when you move up; lower levels always stay available.',
+                  'Lessons, Grammar, Vocabulary, Kanji and Graded Reader show content up to this level. Higher levels unlock when you move up; lower levels always stay available. Placement testing is temporarily unavailable while server-side verification is upgraded.',
                 )}
               >
                 <div className="flex gap-1.5 flex-wrap justify-end">
@@ -372,8 +387,12 @@ export default function SettingsPage() {
                       onClick={async () => {
                         if (lvl === studyLevel) return
                         try {
-                          await setStudyLevel(lvl)
-                          toast.success(`Study level set to ${lvl}`)
+                          const res = await setStudyLevel(lvl)
+                          if (res && res.changed === false) {
+                            toast.error('Placement verification is temporarily unavailable — your verified level remains protected')
+                          } else {
+                            toast.success(`Study level set to ${lvl}`)
+                          }
                         } catch (err) {
                           console.error(err)
                           toast.error('Could not change study level')

@@ -294,6 +294,89 @@ export const userListeningProgress = mysqlTable('user_listening_progress', {
   userLevelIdx: index('listening_progress_user_level_idx').on(table.userId, table.level),
 }));
 
+// ─── Auth Sessions & Rotating Refresh Tokens (Checkpoint A) ──────────────────
+export const authSessions = mysqlTable('auth_sessions', {
+  familyId: varchar('family_id', { length: 36 }).primaryKey(),
+  userId: varchar('user_id', { length: 36 }).notNull().references(() => users.id, { onDelete: 'cascade' }),
+  revokedAt: datetime('revoked_at'),
+  revokeReason: varchar('revoke_reason', { length: 64 }),
+  userAgent: varchar('user_agent', { length: 255 }),
+  ipHash: varchar('ip_hash', { length: 64 }),
+  lastUsedAt: timestamp('last_used_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  userRevokedIdx: index('auth_sessions_user_revoked_idx').on(table.userId, table.revokedAt),
+}));
+
+export const authRefreshTokens = mysqlTable('auth_refresh_tokens', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  familyId: varchar('family_id', { length: 36 }).notNull().references(() => authSessions.familyId, { onDelete: 'cascade' }),
+  userId: varchar('user_id', { length: 36 }).notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+  replacedById: varchar('replaced_by_id', { length: 36 }),
+  expiresAt: datetime('expires_at').notNull(),
+  usedAt: datetime('used_at'),
+  revokedAt: datetime('revoked_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  tokenHashUnique: uniqueIndex('auth_refresh_token_hash_idx').on(table.tokenHash),
+  familyIdx: index('auth_refresh_family_idx').on(table.familyId, table.revokedAt),
+  userIdx: index('auth_refresh_user_idx').on(table.userId),
+}));
+
+// ─── Single-Use Password Reset Tokens (Checkpoint A) ─────────────────────────
+export const passwordResetTokens = mysqlTable('password_reset_tokens', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  userId: varchar('user_id', { length: 36 }).notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+  expiresAt: datetime('expires_at').notNull(),
+  usedAt: datetime('used_at'),
+  invalidatedAt: datetime('invalidated_at'),
+  invalidatedReason: varchar('invalidated_reason', { length: 64 }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  tokenHashUnique: uniqueIndex('password_reset_token_hash_idx').on(table.tokenHash),
+  userActiveIdx: index('password_reset_user_active_idx').on(table.userId, table.usedAt, table.invalidatedAt, table.expiresAt),
+}));
+
+// ─── Durable Auth Rate Limits & Exponential Backoff Lockouts ─────────────────
+export const authRateLimits = mysqlTable('auth_rate_limits', {
+  bucketKey: varchar('bucket_key', { length: 160 }).primaryKey(),
+  scope: varchar('scope', { length: 32 }).notNull(),
+  attempts: int('attempts').default(0).notNull(),
+  windowStartedAt: datetime('window_started_at').notNull(),
+  lockedUntil: datetime('locked_until'),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  scopeLockedIdx: index('auth_rate_limits_scope_locked_idx').on(table.scope, table.lockedUntil),
+}));
+
+// ─── Transactional Email Delivery Log & Retry Queue ──────────────────────────
+export const emailDeliveryLogs = mysqlTable('email_delivery_logs', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  userId: varchar('user_id', { length: 36 }).references(() => users.id, { onDelete: 'set null' }),
+  recipientHash: varchar('recipient_hash', { length: 64 }).notNull(),
+  category: varchar('category', { length: 32 }).notNull(), // 'password_reset' | 'transactional'
+  dayKey: varchar('day_key', { length: 10 }).notNull(), // UTC YYYY-MM-DD for quota accounting
+  subject: varchar('subject', { length: 200 }).notNull(),
+  provider: varchar('provider', { length: 32 }), // 'resend' | 'brevo' | 'outbox'
+  providerMessageId: varchar('provider_message_id', { length: 160 }),
+  status: varchar('status', { length: 32 }).notNull(), // 'pending' | 'sent' | 'failed' | 'deferred_quota' | 'expired'
+  attempts: int('attempts').default(0).notNull(),
+  maxAttempts: int('max_attempts').default(5).notNull(),
+  lastError: varchar('last_error', { length: 255 }),
+  encryptedPayload: text('encrypted_payload'), // AES-256-GCM envelope cleared upon sent/expired; never raw reset token columns
+  expiresAt: datetime('expires_at'),
+  nextRetryAt: datetime('next_retry_at'),
+  sentAt: datetime('sent_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  retryQueueIdx: index('email_delivery_retry_idx').on(table.status, table.nextRetryAt, table.attempts),
+  quotaDayIdx: index('email_delivery_quota_idx').on(table.dayKey, table.category, table.status),
+  userIdx: index('email_delivery_user_idx').on(table.userId, table.createdAt),
+}));
+
 // ─── Relations ───────────────────────────────────────────────────────────────
 export const usersRelations = relations(users, ({ many }) => ({
   lessonProgress: many(userLessonProgress),

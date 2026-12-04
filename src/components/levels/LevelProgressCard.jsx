@@ -37,8 +37,12 @@ export default function LevelProgressCard({ className = '' }) {
     if (!nextLevel || busy) return
     setBusy(true)
     try {
-      await setStudyLevel(nextLevel)
+      const res = await setStudyLevel(nextLevel)
       await queryClient.invalidateQueries({ queryKey: ['level-status'] })
+      if (res && res.changed === false) {
+        toast.error('Level promotion requires server-side placement verification, which is temporarily unavailable.')
+        return
+      }
       triggerRateLimitedConfetti()
       toast.success(`${nextLevel} unlocked! ${studyLevel} stays available for review.`)
     } catch (err) {
@@ -104,16 +108,21 @@ export default function LevelProgressCard({ className = '' }) {
       )}
 
       {ready && (
-        <button
-          type="button"
-          onClick={handleLevelUp}
-          disabled={busy}
-          className="btn-3d-primary mt-4 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
-        >
-          <Sparkles className="h-4 w-4" aria-hidden />
-          You&apos;re ready for {nextLevel}
-          <ArrowRight className="h-4 w-4" aria-hidden />
-        </button>
+        <div className="mt-4 space-y-2">
+          <button
+            type="button"
+            onClick={handleLevelUp}
+            disabled={busy}
+            className="btn-3d-primary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+          >
+            <Sparkles className="h-4 w-4" aria-hidden />
+            You&apos;re ready for {nextLevel}
+            <ArrowRight className="h-4 w-4" aria-hidden />
+          </button>
+          <p className="text-xs text-amber-600 dark:text-amber-400">
+            Level promotion via placement test is temporarily unavailable while server-side verification is upgraded.
+          </p>
+        </div>
       )}
     </section>
   )

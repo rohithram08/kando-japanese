@@ -1,6 +1,7 @@
 // ─── Centralized HTTP Client ────────────────────────────────────────────────
 // Single source of truth for all backend API communication.
-// Handles: base URL, credentials, JSON, timeouts, error normalization.
+// Handles: base URL, cookies, CSRF header attachment, single-flight 401 token
+// refresh retry, JSON, timeouts, and error normalization.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import axios, { AxiosError, type AxiosInstance, type AxiosRequestConfig } from 'axios';
@@ -10,6 +11,39 @@ import type { ApiErrorResponse } from '../types/api';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 const DEFAULT_TIMEOUT = 15_000; // 15 seconds
+const MUTATING_METHODS = new Set(['post', 'put', 'patch', 'delete']);
+const SKIP_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/reset-password', '/auth/reset-password-request'];
+
+function readCsrfCookie(): string {
+  if (typeof document === 'undefined' || !document.cookie) return '';
+  const pairs = document.cookie.split(';');
+  for (const part of pairs) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const name = part.slice(0, eqIdx).trim();
+    if (name === '__Host-kando_csrf' || name === 'kando_csrf') {
+      return decodeURIComponent(part.slice(eqIdx + 1).trim());
+    }
+  }
+  return '';
+}
+
+let pendingCsrfFetch: Promise<string> | null = null;
+async function ensureCsrfToken(): Promise<string> {
+  const existing = readCsrfCookie();
+  if (existing) return existing;
+  if (typeof window === 'undefined') return '';
+  if (!pendingCsrfFetch) {
+    pendingCsrfFetch = instance
+      .get<{ csrfToken?: string }>('/auth/csrf')
+      .then((res) => res.data?.csrfToken || readCsrfCookie())
+      .catch(() => '')
+      .finally(() => {
+        pendingCsrfFetch = null;
+      });
+  }
+  return pendingCsrfFetch;
+}
 
 // ─── Error Types ─────────────────────────────────────────────────────────────
 
@@ -88,7 +122,6 @@ export function handleApiError(error: AxiosError<ApiErrorResponse> | Error): Api
     );
   }
 
-  // Network or other unexpected error
   return new ApiRequestError(
     0,
     error.message || 'Network error — please check your connection',
@@ -101,16 +134,43 @@ export function handleApiError(error: AxiosError<ApiErrorResponse> | Error): Api
 const instance: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: DEFAULT_TIMEOUT,
-  withCredentials: true, // Send httpOnly cookies
+  withCredentials: true, // Send HttpOnly cookies (first-party via Vercel /api rewrite)
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
   },
 });
 
+let pendingRefresh: Promise<boolean> | null = null;
+
+async function refreshSessionSingleFlight(): Promise<boolean> {
+  if (!pendingRefresh) {
+    pendingRefresh = (async () => {
+      try {
+        const csrfToken = await ensureCsrfToken();
+        await instance.post(
+          '/auth/refresh',
+          {},
+          {
+            headers: csrfToken ? { 'X-CSRF-Token': csrfToken } : undefined,
+            // Mark so response interceptor does not recurse into /auth/refresh
+            _retry: true,
+          } as AxiosRequestConfig,
+        );
+        return true;
+      } catch {
+        return false;
+      } finally {
+        pendingRefresh = null;
+      }
+    })();
+  }
+  return pendingRefresh;
+}
+
 // ─── Request Interceptor ─────────────────────────────────────────────────────
 
-instance.interceptors.request.use((config) => {
+instance.interceptors.request.use(async (config) => {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (tz && config.headers) {
@@ -119,6 +179,14 @@ instance.interceptors.request.use((config) => {
   } catch {
     // Ignore environments where Intl is unavailable
   }
+
+  const method = String(config.method || 'get').toLowerCase();
+  if (MUTATING_METHODS.has(method) && config.headers && !config.headers['X-CSRF-Token']) {
+    const token = config.url === '/auth/csrf' ? readCsrfCookie() : await ensureCsrfToken();
+    if (token) {
+      config.headers['X-CSRF-Token'] = token;
+    }
+  }
   return config;
 });
 
@@ -126,16 +194,26 @@ instance.interceptors.request.use((config) => {
 
 instance.interceptors.response.use(
   (response) => response,
-  (error: AxiosError<ApiErrorResponse>) => {
+  async (error: AxiosError<ApiErrorResponse>) => {
+    const originalConfig = error.config as (AxiosRequestConfig & { _retry?: boolean }) | undefined;
+    const status = error.response?.status;
+    const reqUrl = String(originalConfig?.url || '');
+    const shouldSkipRefresh = SKIP_REFRESH_PATHS.some((p) => reqUrl.includes(p));
+
+    if (status === 401 && originalConfig && !originalConfig._retry && !shouldSkipRefresh) {
+      originalConfig._retry = true;
+      const refreshed = await refreshSessionSingleFlight();
+      if (refreshed) {
+        return instance.request(originalConfig);
+      }
+    }
+
     throw handleApiError(error);
   },
 );
 
 // ─── Public API ──────────────────────────────────────────────────────────────
 
-/**
- * Typed GET request.
- */
 export async function get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
   try {
     const response = await instance.get<T>(url, config);
@@ -146,9 +224,6 @@ export async function get<T>(url: string, config?: AxiosRequestConfig): Promise<
   }
 }
 
-/**
- * Typed POST request.
- */
 export async function post<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
   try {
     const response = await instance.post<T>(url, data, config);
@@ -159,9 +234,6 @@ export async function post<T>(url: string, data?: unknown, config?: AxiosRequest
   }
 }
 
-/**
- * Typed PUT request.
- */
 export async function put<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
   try {
     const response = await instance.put<T>(url, data, config);
@@ -172,9 +244,6 @@ export async function put<T>(url: string, data?: unknown, config?: AxiosRequestC
   }
 }
 
-/**
- * Typed DELETE request.
- */
 export async function del<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
   try {
     const response = await instance.delete<T>(url, config);
@@ -185,9 +254,6 @@ export async function del<T>(url: string, config?: AxiosRequestConfig): Promise<
   }
 }
 
-/**
- * Upload a file via multipart form data.
- */
 export async function upload<T>(url: string, formData: FormData, config?: AxiosRequestConfig): Promise<T> {
   try {
     const response = await instance.post<T>(url, formData, {

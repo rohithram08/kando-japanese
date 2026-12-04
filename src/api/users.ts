@@ -27,18 +27,18 @@ export function updateProfile(data: UpdateProfileRequest): Promise<UserProfileRe
 export interface PublicUserProfile {
   id: string;
   username: string;
-  nativeLanguage?: string;
   currentLevel?: string;
   avatarUrl?: string | null;
   avatarId?: string | null;
-  xpPoints: number;
-  streakDays: number;
-  createdAt: string;
-  lessonsCount: number;
-  kanjiCount: number;
-  vocabCount: number;
+  avatarConfig?: unknown;
   followersCount?: number;
   followingCount?: number;
+  xpPoints?: number;
+  streakDays?: number;
+  createdAt?: string;
+  lessonsCount?: number;
+  kanjiCount?: number;
+  vocabCount?: number;
   isFollowing?: boolean;
   isSelf?: boolean;
   verifiedStudyHours?: {

@@ -144,4 +144,36 @@ describe('UserProfilePage & Study Motivation Alerts', () => {
     // Should NOT show the send motivation alert panel to oneself
     expect(screen.queryByText('Send a Study Motivation Alert')).toBeNull()
   })
+
+  it('renders minimal public profile without auth-only stats when unauthenticated', async () => {
+    useAuthStore.setState({ user: null })
+
+    vi.mocked(usersApi.getUserProfile).mockResolvedValue({
+      id: 'peer-user-2',
+      username: 'Sakura_Chan',
+      currentLevel: 'N4',
+      avatarUrl: null,
+      avatarId: null,
+      avatarConfig: null,
+      followersCount: 14,
+      followingCount: 9,
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/profile/peer-user-2']}>
+        <Routes>
+          <Route path="/profile/:userId" element={<UserProfilePage />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Sakura_Chan')).toBeDefined()
+    })
+
+    expect(screen.getByText('14')).toBeDefined()
+    expect(screen.getByText('9')).toBeDefined()
+    expect(screen.getByText(/Sign in to view detailed learning stats/i)).toBeDefined()
+    expect(screen.queryByText('Send a Study Motivation Alert')).toBeNull()
+  })
 })

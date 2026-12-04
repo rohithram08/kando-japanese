@@ -42,9 +42,12 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Backend uploads
+# Backend uploads & dev outbox / temp artifacts
 backend/uploads/
 uploads/
+.tmp/
+backend/.tmp/
+
 
 
 

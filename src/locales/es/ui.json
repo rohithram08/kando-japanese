@@ -673,7 +673,8 @@
     "privacy_title": "Protección de la privacidad:",
     "privacy_body": "El chat de texto libre y los datos de contacto personales se mantienen estrictamente confidenciales para proteger a todos los estudiantes.",
     "alert_sent": "Alerta enviada",
-    "alert_failed": "No se pudo enviar la alerta"
+    "alert_failed": "No se pudo enviar la alerta",
+    "sign_in_for_stats": "Sign in to view detailed learning stats and send study cheers"
   },
   "grammar": {
     "examples": "Examples",
@@ -708,7 +709,11 @@
     "submit": "Submit Test",
     "summary_breakdown": "Test Summary",
     "try_again": "Try Again",
-    "save_failed": "No se pudo guardar tu resultado. Inténtalo de nuevo."
+    "save_failed": "No se pudo guardar tu resultado. Inténtalo de nuevo.",
+    "unavailable_title": "Placement Test",
+    "unavailable_badge": "Placement test temporarily unavailable",
+    "temporarily_unavailable": "Placement test temporarily unavailable",
+    "server_grading_notice": "We are upgrading level qualification to secure server-side verification. Your unlocked curriculum and saved progress remain completely safe while this upgrade finishes."
   },
   "vocab": {
     "example_sentence": "Example Sentence",

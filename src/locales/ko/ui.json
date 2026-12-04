@@ -673,7 +673,8 @@
     "privacy_title": "개인정보 보호:",
     "privacy_body": "자유 입력 채팅과 개인 연락처는 모든 학습자를 보호하기 위해 철저히 비공개로 유지됩니다.",
     "alert_sent": "알림을 보냈습니다",
-    "alert_failed": "알림을 보내지 못했습니다"
+    "alert_failed": "알림을 보내지 못했습니다",
+    "sign_in_for_stats": "Sign in to view detailed learning stats and send study cheers"
   },
   "grammar": {
     "examples": "Examples",
@@ -708,7 +709,11 @@
     "submit": "Submit Test",
     "summary_breakdown": "Test Summary",
     "try_again": "Try Again",
-    "save_failed": "결과를 저장하지 못했습니다. 다시 시도해 주세요."
+    "save_failed": "결과를 저장하지 못했습니다. 다시 시도해 주세요.",
+    "unavailable_title": "Placement Test",
+    "unavailable_badge": "Placement test temporarily unavailable",
+    "temporarily_unavailable": "Placement test temporarily unavailable",
+    "server_grading_notice": "We are upgrading level qualification to secure server-side verification. Your unlocked curriculum and saved progress remain completely safe while this upgrade finishes."
   },
   "vocab": {
     "example_sentence": "Example Sentence",

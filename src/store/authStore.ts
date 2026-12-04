@@ -20,6 +20,7 @@ export interface AuthState {
   register: (email: string, password: string, username: string, nativeLanguage?: string, currentLevel?: JLPTLevel) => Promise<User>;
   signInWithGoogle: () => void;
   logout: () => Promise<void>;
+  logoutAll: () => Promise<void>;
   updateProfile: (updates: UpdateProfileRequest) => Promise<User | undefined>;
   refreshProfile: () => Promise<void>;
 }
@@ -155,6 +156,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       await authApi.logout();
     } catch (err) {
       console.warn('Logout API error:', err);
+    } finally {
+      try {
+        localStorage.removeItem('nihongo_daily_xp');
+        localStorage.removeItem('nihongo_last_streak_date');
+        localStorage.removeItem('nihongo_streak_frozen_today');
+      } catch {}
+      set({ user: null, profile: null });
+      useProgressStore.getState().reset();
+      useNotificationStore.getState().clearAll();
+    }
+  },
+
+  logoutAll: async () => {
+    try {
+      await authApi.logoutAll();
+    } catch (err) {
+      console.warn('Logout-all API error:', err);
     } finally {
       try {
         localStorage.removeItem('nihongo_daily_xp');

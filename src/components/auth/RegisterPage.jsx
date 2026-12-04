@@ -81,7 +81,7 @@ export default function RegisterPage() {
     if (!formData.email)                    e.email    = 'Email is required'
     else if (!/\S+@\S+\.\S+/.test(formData.email)) e.email = 'Enter a valid email'
     if (!formData.password)                 e.password = 'Password is required'
-    else if (formData.password.length < 8)  e.password = 'Minimum 8 characters'
+    else if (formData.password.length < 10) e.password = 'Minimum 10 characters'
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -269,7 +269,7 @@ export default function RegisterPage() {
                       value={formData.password}
                       onChange={(e) => update('password', e.target.value)}
                       className={`${fieldBase} pl-10 pr-10 ${errors.password ? 'border-red-400' : ''}`}
-                      placeholder="Min. 6 characters"
+                      placeholder="Min. 10 characters"
                       autoComplete="new-password"
                     />
                     <button

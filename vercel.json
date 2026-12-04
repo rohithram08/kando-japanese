@@ -4,8 +4,26 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://kando-japanese-api.vercel.app/api/:path*" },
-    { "source": "/storage/:path*", "destination": "https://kando-japanese-api.vercel.app/storage/:path*" },
+    {
+      "source": "/api/:path*",
+      "has": [{ "type": "host", "value": "^(www\\.)?kandojapanese\\.cyou$" }],
+      "destination": "https://kando-japanese-api.vercel.app/api/:path*"
+    },
+    {
+      "source": "/storage/:path*",
+      "has": [{ "type": "host", "value": "^(www\\.)?kandojapanese\\.cyou$" }],
+      "destination": "https://kando-japanese-api.vercel.app/storage/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "has": [{ "type": "host", "value": "^(staging\\.kandojapanese\\.cyou|kando-japanese-staging\\.vercel\\.app|kando-japanese-git-security-checkpoint-a\\.vercel\\.app)$" }],
+      "destination": "https://kando-japanese-api-staging.vercel.app/api/:path*"
+    },
+    {
+      "source": "/storage/:path*",
+      "has": [{ "type": "host", "value": "^(staging\\.kandojapanese\\.cyou|kando-japanese-staging\\.vercel\\.app|kando-japanese-git-security-checkpoint-a\\.vercel\\.app)$" }],
+      "destination": "https://kando-japanese-api-staging.vercel.app/storage/:path*"
+    },
     { "source": "/((?!assets/|.*\\..*).*)", "destination": "/index.html" }
   ],
   "headers": [

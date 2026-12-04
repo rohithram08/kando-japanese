@@ -26,11 +26,15 @@ export function useStudyLevel() {
 
   const setStudyLevel = useCallback(
     async (level) => {
-      if (!isValidLevel(level)) return
-      await updateProfile({ studyLevel: level })
-      updateSettings?.({ jlptLevel: level }) // keep legacy consumers in sync
+      if (!isValidLevel(level)) return { changed: false, studyLevel }
+      const updated = await updateProfile({ studyLevel: level })
+      const effectiveLevel = isValidLevel(updated?.studyLevel) ? updated.studyLevel : studyLevel
+      if (effectiveLevel === level) {
+        updateSettings?.({ jlptLevel: level }) // keep legacy consumers in sync only when applied
+      }
+      return { changed: effectiveLevel === level, studyLevel: effectiveLevel }
     },
-    [updateProfile, updateSettings],
+    [updateProfile, updateSettings, studyLevel],
   )
 
   return {

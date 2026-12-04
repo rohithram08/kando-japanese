@@ -673,7 +673,8 @@
     "privacy_title": "தனியுரிமைப் பாதுகாப்பு:",
     "privacy_body": "அனைத்து கற்பவர்களையும் பாதுகாக்க, நேரடி உரை அரட்டையும் தனிப்பட்ட தொடர்பு விவரங்களும் கண்டிப்பாக ரகசியமாக வைக்கப்படுகின்றன.",
     "alert_sent": "அறிவிப்பு அனுப்பப்பட்டது",
-    "alert_failed": "அறிவிப்பை அனுப்ப முடியவில்லை"
+    "alert_failed": "அறிவிப்பை அனுப்ப முடியவில்லை",
+    "sign_in_for_stats": "Sign in to view detailed learning stats and send study cheers"
   },
   "grammar": {
     "examples": "எடுத்துக்காட்டுகள்",
@@ -708,7 +709,11 @@
     "submit": "தேர்வைச் சமர்ப்பிக்கவும்",
     "summary_breakdown": "தேர்வு சுருக்கம்",
     "try_again": "மீண்டும் முயற்சிக்கவும்",
-    "save_failed": "உங்கள் முடிவைச் சேமிக்க முடியவில்லை. மீண்டும் முயலவும்."
+    "save_failed": "உங்கள் முடிவைச் சேமிக்க முடியவில்லை. மீண்டும் முயலவும்.",
+    "unavailable_title": "Placement Test",
+    "unavailable_badge": "Placement test temporarily unavailable",
+    "temporarily_unavailable": "Placement test temporarily unavailable",
+    "server_grading_notice": "We are upgrading level qualification to secure server-side verification. Your unlocked curriculum and saved progress remain completely safe while this upgrade finishes."
   },
   "vocab": {
     "example_sentence": "எடுத்துக்காட்டு வாக்கியம்",

@@ -1108,6 +1108,9 @@ export default function ProfilePage() {
                       <p className="text-[11px] text-muted-foreground">
                         Automatically updated via placement test & curriculum progress
                       </p>
+                      <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">
+                        Placement test is temporarily unavailable while server-side verification is upgraded.
+                      </p>
                     </div>
                   </div>
                   <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300">

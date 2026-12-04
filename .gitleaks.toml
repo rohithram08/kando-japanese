@@ -1,0 +1,37 @@
+title = "Kando Japanese Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "resend-api-key"
+description = "Resend API Key"
+regex = '''\bre_[A-Za-z0-9_]{20,}'''
+tags = ["key", "resend", "email"]
+
+[[rules]]
+id = "groq-api-key"
+description = "Groq API Key"
+regex = '''\bgsk_[A-Za-z0-9_]{20,}'''
+tags = ["key", "groq", "ai"]
+
+[[rules]]
+id = "brevo-api-key"
+description = "Brevo API Key"
+regex = '''\bxkeysib-[a-fA-F0-9]{64}-[A-Za-z0-9]{16}\b'''
+tags = ["key", "brevo", "email"]
+
+[[allowlists]]
+description = "Ignore example env templates, test fixtures, and script filename comments"
+paths = [
+  '''^\.env\.example$''',
+  '''.*/__tests__/.*''',
+  '''^docs/.*''',
+  '''^scripts/capture_full_requested_showcase\.mjs$''',
+]
+regexes = [
+  '''replace-with-''',
+  '''test_secret_key_minimum_32_characters_long''',
+  '''dummy-timing-equalizer''',
+  '''password123''',
+]

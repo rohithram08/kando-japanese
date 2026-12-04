@@ -36,6 +36,13 @@ export function logout(): Promise<{ message: string }> {
 }
 
 /**
+ * Revoke all active sessions/refresh token families for the authenticated account.
+ */
+export function logoutAll(): Promise<{ message: string }> {
+  return post<{ message: string }>('/auth/logout-all');
+}
+
+/**
  * Get the currently authenticated user.
  * Uses the httpOnly cookie sent automatically.
  * Returns 401 if not authenticated.

@@ -11,6 +11,7 @@ export function useAuth() {
     register,
     signInWithGoogle,
     logout,
+    logoutAll,
     updateProfile,
     refreshProfile,
   } = useAuthStore();
@@ -27,6 +28,7 @@ export function useAuth() {
     signInWithGoogle,
     signOut: logout, // alias for backward compatibility
     logout,
+    logoutAll,
     updateProfile,
     refreshProfile,
   };

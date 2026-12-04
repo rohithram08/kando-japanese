@@ -6,6 +6,8 @@ import { validate } from '../middleware/validate.js';
 import { users, userLessonProgress, userKanjiProgress, userVocabularyProgress } from '../db/schema.js';
 import { eq, sql } from 'drizzle-orm';
 import { AppError } from '../middleware/errorHandler.js';
+import { clearAuthCookies } from '../config/cookies.js';
+import { revokeAllUserSessions } from '../services/sessionService.js';
 import { computeLevelStatus, getStudyLevel } from '../services/levelService.js';
 import { avatarConfigSchema, parseAvatarConfig, serializeAvatarConfig, type AvatarConfig } from '../services/avatarConfig.js';
 import { serializeProfile } from '../services/userSerializer.js';
@@ -124,12 +126,10 @@ usersRouter.put('/profile', requireAuth, validate(updateProfileSchema), async (r
       }
     }
 
-    // Only update allowed fields
+    // Only update allowed safe profile fields; ignore studyLevel/currentLevel (server-controlled).
     const dbUpdates: {
       username?: string;
       nativeLanguage?: string;
-      currentLevel?: string;
-      studyLevel?: string;
       timezone?: string;
       avatarUrl?: string | null;
       avatarId?: string | null;
@@ -138,8 +138,6 @@ usersRouter.put('/profile', requireAuth, validate(updateProfileSchema), async (r
 
     if (updates.username !== undefined) dbUpdates.username = updates.username;
     if (updates.nativeLanguage !== undefined) dbUpdates.nativeLanguage = updates.nativeLanguage;
-    if (updates.currentLevel !== undefined) dbUpdates.currentLevel = updates.currentLevel;
-    if (updates.studyLevel !== undefined) dbUpdates.studyLevel = updates.studyLevel;
     if (updates.timezone !== undefined) dbUpdates.timezone = updates.timezone;
     
     // Handle avatarUrl and avatarId coordination deterministically
@@ -171,10 +169,12 @@ usersRouter.put('/profile', requireAuth, validate(updateProfileSchema), async (r
       dbUpdates.avatarConfig = null;
     }
 
-    await db.update(users)
-      .set(dbUpdates)
-      .where(eq(users.id, userId));
-      
+    if (Object.keys(dbUpdates).length > 0) {
+      await db.update(users)
+        .set(dbUpdates)
+        .where(eq(users.id, userId));
+    }
+
     const updatedUser = await db.query.users.findFirst({
       where: eq(users.id, userId)
     });
@@ -190,13 +190,11 @@ usersRouter.delete('/account', requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.userId;
     
-    // Drizzle with MySQL handles ON DELETE CASCADE for related tables 
-    // because we defined constraints in the schema.
-    // Delete the user record
+    await revokeAllUserSessions(userId, 'account_deleted');
+    // Drizzle with MySQL handles ON DELETE CASCADE for related tables
     await db.delete(users).where(eq(users.id, userId));
 
-    // Clear the auth cookie since the account is deleted
-    res.clearCookie('token');
+    clearAuthCookies(res);
     res.clearCookie('auth_token');
     
     res.json({ message: 'Account deleted successfully' });
@@ -222,48 +220,21 @@ usersRouter.get('/level-status', requireAuth, async (req, res, next) => {
 
 /**
  * POST /api/users/qualify-placement
- * Qualifies a user for a higher level (N4..N1) if they achieve >= 80% on the qualification test.
+ * Fail closed in Checkpoint A: rejects client-supplied scores and target levels until
+ * server-graded placement verification (question bank + answer verification) ships in Checkpoint B.
  */
-const qualifyPlacementSchema = z.object({
-  body: z.object({
-    targetLevel: z.enum(['N4', 'N3', 'N2', 'N1']),
-    score: z.number().int().min(0),
-    totalQuestions: z.number().int().min(1),
-  }),
-});
-
 usersRouter.post(
   '/qualify-placement',
   requireAuth,
-  validate(qualifyPlacementSchema),
-  async (req, res, next) => {
-    try {
-      const userId = req.user!.userId;
-      const { targetLevel, score, totalQuestions } = req.body;
-
-      const ratio = score / totalQuestions;
-      if (ratio < 0.8) {
-        throw new AppError(400, 'Score below 80% passing threshold for qualification. Beginning at N5.');
-      }
-
-      await db
-        .update(users)
-        .set({
-          studyLevel: targetLevel,
-          currentLevel: targetLevel,
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, userId));
-
-      res.json({
-        success: true,
-        qualifiedLevel: targetLevel,
-        message: `Successfully qualified and unlocked JLPT ${targetLevel}!`,
-      });
-    } catch (err) {
-      next(err);
-    }
-  }
+  async (_req, _res, next) => {
+    next(
+      new AppError(
+        503,
+        'Placement test is temporarily unavailable while server-side verification is being upgraded.',
+        'PLACEMENT_UNAVAILABLE',
+      ),
+    );
+  },
 );
 
 /** GET /api/users/alerts/inbox - alerts other learners sent me. Declared before '/:userId'. */
@@ -296,45 +267,62 @@ usersRouter.get('/:userId', optionalAuth, async (req, res, next) => {
     });
 
     // Learners who opted out of leagues/leaderboards are private: indistinguishable from missing.
-    if (!user || (user.leagueOptOut && user.id !== viewerId)) throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+    if (!user || (user.leagueOptOut && user.id !== viewerId)) {
+      throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+    }
 
-    const [[lessonCountResult], [kanjiCountResult], [vocabCountResult], counts, following, verifiedStudyHours] = await Promise.all([
-      db.select({ count: sql<number>`count(*)` }).from(userLessonProgress).where(eq(userLessonProgress.userId, user.id)),
-      db.select({ count: sql<number>`count(*)` }).from(userKanjiProgress).where(eq(userKanjiProgress.userId, user.id)),
-      db.select({ count: sql<number>`count(*)` }).from(userVocabularyProgress).where(eq(userVocabularyProgress.userId, user.id)),
-      getFollowCounts(user.id),
-      viewerId && viewerId !== user.id ? isFollowing(viewerId, user.id) : Promise.resolve(false),
-      getStudentStudySummary(user.id).catch(() => ({
-        totalHours: 0,
-        listeningHours: 0,
-        readingHours: 0,
-        todayMinutes: 0,
-        weekMinutes: 0,
-        totalSessions: 0,
-        scenariosListened: 0,
-        recentSessions: [],
-      })),
-    ]);
+    const isSelf = viewerId === user.id;
+    const isAuthenticated = viewerId !== null;
 
-    res.json({
+    const counts = await getFollowCounts(user.id);
+
+    // Minimal public profile (no XP, streaks, activity counts, study hours, or nativeLanguage)
+    const publicPayload = {
       id: user.id,
       username: user.username,
-      nativeLanguage: user.nativeLanguage,
       currentLevel: user.currentLevel,
       avatarUrl: user.avatarUrl,
       avatarId: user.avatarId,
       avatarConfig: parseAvatarConfig(user.avatarConfig),
+      followersCount: counts.followers,
+      followingCount: counts.following,
+    };
+
+    if (!isAuthenticated) {
+      res.json(publicPayload);
+      return;
+    }
+
+    const [[lessonCountResult], [kanjiCountResult], [vocabCountResult], following, verifiedStudyHours] = await Promise.all([
+      db.select({ count: sql<number>`count(*)` }).from(userLessonProgress).where(eq(userLessonProgress.userId, user.id)),
+      db.select({ count: sql<number>`count(*)` }).from(userKanjiProgress).where(eq(userKanjiProgress.userId, user.id)),
+      db.select({ count: sql<number>`count(*)` }).from(userVocabularyProgress).where(eq(userVocabularyProgress.userId, user.id)),
+      !isSelf ? isFollowing(viewerId, user.id) : Promise.resolve(false),
+      isSelf
+        ? getStudentStudySummary(user.id).catch(() => ({
+            totalHours: 0,
+            listeningHours: 0,
+            readingHours: 0,
+            todayMinutes: 0,
+            weekMinutes: 0,
+            totalSessions: 0,
+            scenariosListened: 0,
+            recentSessions: [],
+          }))
+        : Promise.resolve(undefined),
+    ]);
+
+    res.json({
+      ...publicPayload,
       xpPoints: user.xpPoints,
       streakDays: user.streakDays,
-      createdAt: user.createdAt,
       lessonsCount: Number(lessonCountResult?.count || 0),
       kanjiCount: Number(kanjiCountResult?.count || 0),
       vocabCount: Number(vocabCountResult?.count || 0),
-      followersCount: counts.followers,
-      followingCount: counts.following,
+      createdAt: user.createdAt,
       isFollowing: following,
-      isSelf: viewerId === user.id,
-      verifiedStudyHours,
+      isSelf,
+      ...(isSelf && verifiedStudyHours !== undefined ? { verifiedStudyHours } : {}),
     });
   } catch (err) {
     next(err);

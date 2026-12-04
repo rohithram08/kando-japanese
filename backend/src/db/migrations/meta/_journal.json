@@ -99,6 +99,13 @@
       "when": 1792200000000,
       "tag": "0013_study_sessions_and_listening",
       "breakpoints": false
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1796384000000,
+      "tag": "0014_checkpoint_a_auth_email_security",
+      "breakpoints": false
     }
   ]
 }
