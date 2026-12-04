@@ -9,7 +9,7 @@ import {
   isValidLevel,
 } from '../levelAccess'
 import { KANJI, VOCABULARY, GRAMMAR } from '../../data/index'
-import { allStories } from '../../data/reading/n5_stories'
+import { allStories } from '../../data/reading/__tests__/testStoriesHelper'
 
 describe('levelAccess', () => {
   it('is cumulative: N5 -> N5, N4 -> N5+N4, N3 -> N5+N4+N3 ...', () => {

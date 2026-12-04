@@ -14,7 +14,7 @@ import { useSettingsStore } from '../../store/settingsStore'
 import { useI18n, t } from '../../i18n'
 import { getUserLevelProgress } from '../../utils/progressCalculator'
 import { summarizeReadingProgress } from '../../utils/storyProgress'
-import { allStories } from '../../data/reading/n5_stories'
+import { useReadingStories } from '../../data/reading/loader'
 import { sectionsByGroup, TINTS } from '../../config/sections'
 import StreakCard from './StreakCard'
 import ProgressChart from './ProgressChart'
@@ -104,11 +104,8 @@ export default function Dashboard() {
   const progressMap = useMemo(() => rawProgressMap || {}, [rawProgressMap])
   const loadAllReadingProgress = useReadingStore((s) => s.loadAllProgress)
   const { unlocked: unlockedLevelList } = useStudyLevel()
-  // Story totals only cover levels the user has unlocked.
-  const availableStories = useMemo(
-    () => allStories.filter((s) => unlockedLevelList.includes(s.level)),
-    [unlockedLevelList],
-  )
+  // Story totals only cover levels the user has unlocked, loaded on demand from static JSON.
+  const { stories: availableStories } = useReadingStories(unlockedLevelList)
   const storySummary = useMemo(() => summarizeReadingProgress(progressMap, availableStories), [progressMap, availableStories])
   const completedStories = storySummary.completedCount
 

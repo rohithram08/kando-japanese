@@ -28,7 +28,8 @@ import DuolingoBanner from '../components/common/DuolingoBanner'
 import { normalizeProfile, validateUsername, USERNAME_MAX } from '../utils/userIdentity'
 import { buildWeeklyActivity, buildSkillProgress } from '../utils/profileStats'
 import { summarizeReadingProgress } from '../utils/storyProgress'
-import { allStories } from '../data/reading/n5_stories'
+import { useReadingStories } from '../data/reading/loader'
+import { useStudyLevel } from '../hooks/useStudyLevel'
 import { useProgressStore } from '../store/progressStore'
 import { useReadingStore } from '../store/readingStore'
 import { useSettingsStore } from '../store/settingsStore'
@@ -382,8 +383,10 @@ export default function ProfilePage() {
   // Stories read: the same persisted reading progress the dashboard uses
   const readingProgress = useReadingStore((s) => s.progressMap)
   const loadReadingProgress = useReadingStore((s) => s.loadAllProgress)
+  const { unlocked: unlockedLevels } = useStudyLevel()
+  const { stories: profileStories } = useReadingStories(unlockedLevels)
   useEffect(() => { loadReadingProgress?.(!!user) }, [user, loadReadingProgress])
-  const storySummary = useMemo(() => summarizeReadingProgress(readingProgress, allStories), [readingProgress])
+  const storySummary = useMemo(() => summarizeReadingProgress(readingProgress, profileStories), [readingProgress, profileStories])
   const storiesRead = storySummary.completedCount
 
   const [studySummary, setStudySummary] = useState(null)

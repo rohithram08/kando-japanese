@@ -9,7 +9,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { BookOpen, Sparkles, AlertCircle, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useReadingStore } from '../store/readingStore';
-import { allStories, getStoryById } from '../data/reading/n5_stories';
+import { getStoryByIdAsync, useReadingStories } from '../data/reading/loader';
 import StoryCard from '../components/reading/StoryCard';
 import StoryReader from '../components/reading/StoryReader';
 import { useI18n } from '../i18n';
@@ -31,11 +31,36 @@ export default function ReadingPage() {
   const isAuthenticated = !!user;
   const { studyLevel, unlocked, isUnlocked } = useStudyLevel();
 
-  // Only stories the user has unlocked are ever listed or counted.
-  const availableStories = useMemo(
-    () => allStories.filter((s) => unlocked.includes(s.level)),
-    [unlocked],
-  );
+  // Only stories the user has unlocked are ever listed or counted, lazy-loaded per level.
+  const { stories: availableStories, loading: storiesLoading } = useReadingStories(unlocked);
+  const [resolvedStory, setResolvedStory] = useState(null);
+  const [resolvingStory, setResolvingStory] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!storyId) {
+      setResolvedStory(null);
+      setResolvingStory(false);
+      return;
+    }
+    const localHit = availableStories.find((s) => s.id === storyId);
+    if (localHit) {
+      setResolvedStory(localHit);
+      setResolvingStory(false);
+      return;
+    }
+    setResolvingStory(true);
+    getStoryByIdAsync(storyId)
+      .then((found) => {
+        if (active) setResolvedStory(found);
+      })
+      .finally(() => {
+        if (active) setResolvingStory(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [storyId, availableStories]);
 
   const { progressMap, loading, loadAllProgress } = useReadingStore();
   const [pickedLevel, setSelectedLevel] = useState('ALL');
@@ -84,7 +109,15 @@ export default function ReadingPage() {
 
   // If a specific story is requested via route or selection
   if (storyId) {
-    const story = getStoryById(storyId);
+    const story = resolvedStory || availableStories.find((s) => s.id === storyId) || null;
+
+    if (!story && (storiesLoading || resolvingStory)) {
+      return (
+        <div className="max-w-4xl mx-auto px-4 py-16 text-center text-sm text-muted-foreground">
+          Loading story...
+        </div>
+      );
+    }
 
     if (!story) {
       return (

@@ -31,7 +31,7 @@ export function buildContentIndex(repoRoot: string): ContentIndex {
       vocabulary: readItems(path.join(repoRoot, 'content', 'vocabulary', `${n}.json`)).length,
       kanji: readItems(path.join(repoRoot, 'content', 'kanji', `${n}.json`)).length,
       grammar: grammar.length,
-      reading: readItems(path.join(repoRoot, 'src', 'data', 'reading', `${n}_stories.json`)).length,
+      reading: readItems(path.join(repoRoot, 'public', 'data', 'reading', 'v1', `${n}_stories.json`)).length,
     };
   }
   return { grammarIds, totals };

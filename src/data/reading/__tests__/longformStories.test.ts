@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import n5 from '../n5_stories.json'
+import n5 from '../../../../public/data/reading/v1/n5_stories.json'
 import { buildStory, validateLongStory } from '../../../utils/storyBuilder.js'
 import { VERIFIED_PITCH_DICTIONARY } from '../../pitch/pitchData.js'
 

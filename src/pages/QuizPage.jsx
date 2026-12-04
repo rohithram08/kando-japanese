@@ -10,7 +10,7 @@ import { BookOpen, CheckCircle, Sparkles, Award, ArrowRight, ArrowLeft } from 'l
 import { useI18n } from '../i18n';
 import { useAuthStore } from '../store/authStore';
 import { useReadingStore } from '../store/readingStore';
-import { allStories } from '../data/reading/n5_stories';
+import { useReadingStories } from '../data/reading/loader';
 import MatchingGame from '../components/quiz/MatchingGame';
 import FuriganaText from '../components/common/FuriganaText';
 
@@ -29,9 +29,8 @@ export default function QuizPage() {
     loadAllProgress(isAuthenticated);
   }, [isAuthenticated, loadAllProgress]);
 
-  const filteredStories = allStories.filter(
-    (story) => selectedLevel === 'ALL' || story.level === selectedLevel
-  );
+  const targetLevels = selectedLevel === 'ALL' ? ['N5', 'N4', 'N3', 'N2', 'N1'] : [selectedLevel];
+  const { stories: filteredStories } = useReadingStories(targetLevels);
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-12">

@@ -18,7 +18,7 @@ import ProfilePage from '../ProfilePage'
 import { useAuthStore } from '../../store/authStore'
 import { useProgressStore } from '../../store/progressStore'
 import { useReadingStore } from '../../store/readingStore'
-import { allStories } from '../../data/reading/n5_stories'
+import { allStories } from '../../data/reading/__tests__/testStoriesHelper'
 
 const profile = { id: 'u1', email: 'learner@example.com', username: 'rohith_ram', avatarId: 'avatar-1', avatarUrl: null, currentLevel: 'N5', createdAt: '2026-08-01T00:00:00Z' }
 

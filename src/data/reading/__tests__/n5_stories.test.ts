@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { n5Stories, n4Stories, allStories, getStoryById } from '../n5_stories';
+import { n5Stories, n4Stories, allStories, getStoryById } from './testStoriesHelper';
 import { parseFuriganaSegments } from '../../../utils/furiganaUtils';
 import { VERIFIED_PITCH_DICTIONARY } from '../../pitch/pitchData';
 
