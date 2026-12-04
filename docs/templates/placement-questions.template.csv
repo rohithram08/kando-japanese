@@ -1,0 +1,2 @@
+id,level,category,question,question_romaji,option_0,option_1,option_2,option_3,answerIndex,explanation,isActive
+n4-sample-001,N4,grammar,"<Question stem in Japanese>","<Optional romaji reading>","<Option A>","<Option B>","<Option C>","<Option D>",0,"<Why the correct option is right>",true

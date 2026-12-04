@@ -64,6 +64,16 @@ const envSchema = z.object({
 
   // Internal scheduled cron bearer secret (e.g., Vercel Cron -> /api/internal/cron/retry-emails)
   CRON_SECRET: z.string().optional(),
+
+  // Server-graded placement configuration (Checkpoint B1)
+  PLACEMENT_ENABLED: z.string().transform(v => v !== 'false').default('true'),
+  PLACEMENT_QUESTIONS_PER_ATTEMPT: z.coerce.number().int().min(1).max(50).default(8),
+  PLACEMENT_PASS_SCORE: z.coerce.number().int().min(1).max(50).default(7),
+  PLACEMENT_MIN_POOL_PER_LEVEL: z.coerce.number().int().min(1).max(500).default(24),
+  PLACEMENT_COOLDOWN_MINUTES: z.coerce.number().int().min(0).max(1440).default(15),
+  PLACEMENT_DAILY_CAP: z.coerce.number().int().min(1).max(50).default(3),
+  PLACEMENT_MIN_DURATION_SECONDS: z.coerce.number().int().min(0).max(3600).default(30),
+  PLACEMENT_ATTEMPT_EXPIRY_MINUTES: z.coerce.number().int().min(1).max(1440).default(60),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -108,21 +108,16 @@ export default function LevelProgressCard({ className = '' }) {
       )}
 
       {ready && (
-        <div className="mt-4 space-y-2">
-          <button
-            type="button"
-            onClick={handleLevelUp}
-            disabled={busy}
-            className="btn-3d-primary inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
-          >
-            <Sparkles className="h-4 w-4" aria-hidden />
-            You&apos;re ready for {nextLevel}
-            <ArrowRight className="h-4 w-4" aria-hidden />
-          </button>
-          <p className="text-xs text-amber-600 dark:text-amber-400">
-            Level promotion via placement test is temporarily unavailable while server-side verification is upgraded.
-          </p>
-        </div>
+        <button
+          type="button"
+          onClick={handleLevelUp}
+          disabled={busy}
+          className="btn-3d-primary mt-4 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+        >
+          <Sparkles className="h-4 w-4" aria-hidden />
+          You&apos;re ready for {nextLevel}
+          <ArrowRight className="h-4 w-4" aria-hidden />
+        </button>
       )}
     </section>
   )

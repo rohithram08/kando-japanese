@@ -22,6 +22,7 @@ export const users = mysqlTable('users', {
   xpPoints: int('xp_points').default(0).notNull(),
   streakDays: int('streak_days').default(0).notNull(),
   timezone: varchar('timezone', { length: 100 }).default('UTC'),
+  timezoneUserSet: boolean('timezone_user_set').default(false).notNull(),
   googleId: varchar('google_id', { length: 255 }),  // For Google OAuth
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
@@ -375,6 +376,52 @@ export const emailDeliveryLogs = mysqlTable('email_delivery_logs', {
   retryQueueIdx: index('email_delivery_retry_idx').on(table.status, table.nextRetryAt, table.attempts),
   quotaDayIdx: index('email_delivery_quota_idx').on(table.dayKey, table.category, table.status),
   userIdx: index('email_delivery_user_idx').on(table.userId, table.createdAt),
+}));
+
+// ─── Server-Side Daily Goals (Checkpoint B1) ──────────────────────────────────
+export const userDailyGoals = mysqlTable('user_daily_goals', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  userId: varchar('user_id', { length: 36 }).notNull().references(() => users.id, { onDelete: 'cascade' }),
+  dayKey: varchar('day_key', { length: 10 }).notNull(),
+  targetsJson: text('targets_json').notNull(),
+  dismissedAt: datetime('dismissed_at'),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userDayUnique: uniqueIndex('user_daily_goals_user_day_idx').on(table.userId, table.dayKey),
+}));
+
+// ─── Server-Graded Placement Questions & Attempts (Checkpoint B1) ────────────
+export const placementQuestions = mysqlTable('placement_questions', {
+  id: varchar('id', { length: 64 }).primaryKey(),
+  targetLevel: varchar('target_level', { length: 8 }).notNull(),
+  category: varchar('category', { length: 32 }).notNull(),
+  question: text('question').notNull(),
+  questionRomaji: text('question_romaji'),
+  optionsJson: text('options_json').notNull(),
+  correctOptionIndex: int('correct_option_index').notNull(),
+  explanation: text('explanation').notNull(),
+  isActive: boolean('is_active').default(true).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  levelActiveIdx: index('placement_questions_level_active_idx').on(table.targetLevel, table.isActive),
+}));
+
+export const placementAttempts = mysqlTable('placement_attempts', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  userId: varchar('user_id', { length: 36 }).notNull().references(() => users.id, { onDelete: 'cascade' }),
+  targetLevel: varchar('target_level', { length: 8 }).notNull(),
+  localDayKey: varchar('local_day_key', { length: 10 }).notNull(),
+  questionIdsJson: text('question_ids_json').notNull(),
+  optionOrdersJson: text('option_orders_json').notNull(),
+  answersJson: text('answers_json'),
+  issuedAt: datetime('issued_at').notNull(),
+  submittedAt: datetime('submitted_at'),
+  score: int('score'),
+  totalQuestions: int('total_questions').notNull(),
+  passed: boolean('passed'),
+}, (table) => ({
+  userLevelIdx: index('placement_attempts_user_level_idx').on(table.userId, table.targetLevel, table.issuedAt),
+  userDayIdx: index('placement_attempts_user_day_idx').on(table.userId, table.localDayKey),
 }));
 
 // ─── Relations ───────────────────────────────────────────────────────────────

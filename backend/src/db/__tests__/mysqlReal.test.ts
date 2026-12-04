@@ -75,6 +75,12 @@ describe.skipIf(!runMysqlSuite)('Real MySQL 8 Migration 0014 & Atomic Upsert Con
       'utf8',
     );
     await pool.query(sql0014);
+
+    const sql0015 = await fs.readFile(
+      path.resolve(process.cwd(), 'src/db/migrations/0015_checkpoint_b1_goals_placement.sql'),
+      'utf8',
+    );
+    await pool.query(sql0015);
     dbHolder.current = drizzle(pool, { schema, mode: 'default' });
   });
 
@@ -118,5 +124,36 @@ describe.skipIf(!runMysqlSuite)('Real MySQL 8 Migration 0014 & Atomic Upsert Con
     await dbHolder.current.delete(schema.users).where(eq(schema.users.id, 'u-fk-1'));
     const remaining = await dbHolder.current.query.authSessions.findMany();
     expect(remaining).toHaveLength(0);
+  });
+
+  it('applies migration 0015 cleanly and enforces user_daily_goals / placement_attempts FKs in MySQL 8', async () => {
+    await dbHolder.current.insert(schema.users).values({
+      id: 'u-b1-1',
+      email: 'b1-mysql@kandojapanese.cyou',
+      username: 'B1MySQL',
+      passwordHash: 'hash',
+    });
+    await dbHolder.current.insert(schema.userDailyGoals).values({
+      id: 'goal-1',
+      userId: 'u-b1-1',
+      dayKey: '2026-12-04',
+      targetsJson: JSON.stringify({ lesson: 1, review: 10, kanji: 5, chat: 1 }),
+    });
+    await dbHolder.current.insert(schema.placementAttempts).values({
+      id: 'att-1',
+      userId: 'u-b1-1',
+      targetLevel: 'N4',
+      localDayKey: '2026-12-04',
+      questionIdsJson: '[]',
+      optionOrdersJson: '[]',
+      issuedAt: new Date(),
+      totalQuestions: 8,
+    });
+
+    await dbHolder.current.delete(schema.users).where(eq(schema.users.id, 'u-b1-1'));
+    const goalsLeft = await dbHolder.current.query.userDailyGoals.findMany();
+    const attemptsLeft = await dbHolder.current.query.placementAttempts.findMany();
+    expect(goalsLeft).toHaveLength(0);
+    expect(attemptsLeft).toHaveLength(0);
   });
 });

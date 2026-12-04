@@ -14,6 +14,14 @@ import { serializeProfile } from '../services/userSerializer.js';
 import { getFollowCounts, isFollowing } from '../services/socialService.js';
 import { createAlert, getInbox, markRead, STUDY_ALERT_TYPES, type StudyAlertType } from '../services/alertService.js';
 import { getStudentStudySummary } from '../services/studySessionService.js';
+import { isValidIanaTimezone } from '../services/dailyGoalsService.js';
+import {
+  getPlacementAvailability,
+  PLACEMENT_TARGET_LEVELS,
+  startPlacementAttempt,
+  submitPlacementAttempt,
+  type PlacementTargetLevel,
+} from '../services/placementService.js';
 
 export const usersRouter = Router();
 
@@ -40,7 +48,12 @@ export const updateProfileSchema = z.object({
     currentLevel: z.enum(['N1', 'N2', 'N3', 'N4', 'N5']).optional(),
     studyLevel: z.enum(['N1', 'N2', 'N3', 'N4', 'N5']).optional(),
     avatarConfig: avatarConfigSchema.nullable().optional(),
-    timezone: z.string().max(100).optional(),
+    timezone: z
+      .string()
+      .max(100)
+      .refine((tz) => isValidIanaTimezone(tz), 'Invalid IANA timezone identifier')
+      .optional(),
+    timezoneSource: z.enum(['auto', 'manual']).optional().default('manual'),
     avatarUrl: z
       .string()
       .max(500)
@@ -131,6 +144,7 @@ usersRouter.put('/profile', requireAuth, validate(updateProfileSchema), async (r
       username?: string;
       nativeLanguage?: string;
       timezone?: string;
+      timezoneUserSet?: boolean;
       avatarUrl?: string | null;
       avatarId?: string | null;
       avatarConfig?: string | null;
@@ -138,7 +152,20 @@ usersRouter.put('/profile', requireAuth, validate(updateProfileSchema), async (r
 
     if (updates.username !== undefined) dbUpdates.username = updates.username;
     if (updates.nativeLanguage !== undefined) dbUpdates.nativeLanguage = updates.nativeLanguage;
-    if (updates.timezone !== undefined) dbUpdates.timezone = updates.timezone;
+    if (updates.timezone !== undefined) {
+      if (updates.timezoneSource === 'auto') {
+        const existingUser = await db.query.users.findFirst({
+          where: eq(users.id, userId),
+          columns: { timezoneUserSet: true },
+        });
+        if (!existingUser?.timezoneUserSet) {
+          dbUpdates.timezone = updates.timezone.trim();
+        }
+      } else {
+        dbUpdates.timezone = updates.timezone.trim();
+        dbUpdates.timezoneUserSet = true;
+      }
+    }
     
     // Handle avatarUrl and avatarId coordination deterministically
     if (updates.avatarUrl !== undefined) {
@@ -218,22 +245,53 @@ usersRouter.get('/level-status', requireAuth, async (req, res, next) => {
   }
 });
 
+const qualifyPlacementSchema = z.object({
+  body: z
+    .object({
+      attemptId: z.string().uuid(),
+      answers: z.array(z.number().int().min(0).max(3)).min(1).max(50),
+    })
+    .strict(),
+});
+
+/** GET /api/users/placement/status - availability, caps, pool readiness, and current level */
+usersRouter.get('/placement/status', requireAuth, async (req, res, next) => {
+  try {
+    res.json(await getPlacementAvailability(req.user!.userId));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** GET /api/users/placement/:level - issue a randomized server-graded placement attempt (no answer keys) */
+usersRouter.get('/placement/:level', requireAuth, async (req, res, next) => {
+  try {
+    const level = String(req.params.level || '').toUpperCase() as PlacementTargetLevel;
+    if (!PLACEMENT_TARGET_LEVELS.includes(level)) {
+      throw new AppError(400, 'Target level must be one of N4, N3, N2, N1', 'INVALID_PLACEMENT_LEVEL');
+    }
+    res.json(await startPlacementAttempt(req.user!.userId, level));
+  } catch (err) {
+    next(err);
+  }
+});
+
 /**
  * POST /api/users/qualify-placement
- * Fail closed in Checkpoint A: rejects client-supplied scores and target levels until
- * server-graded placement verification (question bank + answer verification) ships in Checkpoint B.
+ * Server-graded placement submission: accepts only { attemptId, answers } and rejects client-supplied scores/levels.
  */
 usersRouter.post(
   '/qualify-placement',
   requireAuth,
-  async (_req, _res, next) => {
-    next(
-      new AppError(
-        503,
-        'Placement test is temporarily unavailable while server-side verification is being upgraded.',
-        'PLACEMENT_UNAVAILABLE',
-      ),
-    );
+  validate(qualifyPlacementSchema),
+  async (req, res, next) => {
+    try {
+      res.json(
+        await submitPlacementAttempt(req.user!.userId, req.body.attemptId, req.body.answers),
+      );
+    } catch (err) {
+      next(err);
+    }
   },
 );
 

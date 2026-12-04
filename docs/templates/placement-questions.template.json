@@ -1,0 +1,18 @@
+[
+  {
+    "id": "n4-sample-001",
+    "level": "N4",
+    "category": "grammar",
+    "question": "<Question stem in Japanese>",
+    "questionRomaji": "<Optional romaji reading>",
+    "options": [
+      "<Option A>",
+      "<Option B>",
+      "<Option C>",
+      "<Option D>"
+    ],
+    "answerIndex": 0,
+    "explanation": "<Why the correct option is right>",
+    "isActive": true
+  }
+]

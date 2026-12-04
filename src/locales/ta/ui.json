@@ -95,6 +95,8 @@
     "take_quiz": "பயிற்சி வினாடி வினா"
   },
   "dashboard": {
+    "goals_dismissed": "Daily goals dismissed for today.",
+    "dismiss_today": "Dismiss today",
     "greeting_morning": "காலை வணக்கம்",
     "greeting_afternoon": "மதிய வணக்கம்",
     "greeting_evening": "மாலை வணக்கம்",
@@ -699,6 +701,10 @@
     "stroke_complete": "சிறந்த முயற்சி! ஸ்ட்ரோக் வரிசை பயிற்சி செய்யப்பட்டது!"
   },
   "placement": {
+    "pool_insufficient": "This placement test is being prepared and is not ready yet.",
+    "disabled": "Placement testing is currently disabled.",
+    "title": "Placement Test",
+    "server_graded_badge": "Server-verified qualification",
     "congrats": "வாழ்த்துகள்!",
     "congrats_desc": "தகுதித் தேர்வில் தேர்ச்சி பெற்றுவிட்டீர்கள்!",
     "pass_requirement": "தேர்ச்சித் தேவை",

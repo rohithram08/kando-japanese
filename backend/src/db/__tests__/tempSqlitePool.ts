@@ -117,6 +117,16 @@ function translateMysqlToSqlite(rawSql: string, rawParams: unknown[]): { sql: st
     }
   }
 
+  // Handle placement_questions ON DUPLICATE KEY UPDATE in SQLite test shim
+  if (/INSERT INTO\s+`?placement_questions`?/i.test(sql) && /ON DUPLICATE KEY UPDATE/i.test(sql)) {
+    const idx = sql.search(/ON DUPLICATE KEY UPDATE/i);
+    const insertPart = sql.slice(0, idx).trim();
+    return {
+      sql: `${insertPart} ON CONFLICT(id) DO UPDATE SET target_level=excluded.target_level, category=excluded.category, question=excluded.question, question_romaji=excluded.question_romaji, options_json=excluded.options_json, correct_option_index=excluded.correct_option_index, explanation=excluded.explanation, is_active=excluded.is_active`,
+      params: params.slice(0, 9),
+    };
+  }
+
   return { sql, params };
 }
 
@@ -160,6 +170,7 @@ export async function createTempTestEnv(): Promise<TempTestEnvironment> {
       xp_points INTEGER NOT NULL DEFAULT 0,
       streak_days INTEGER NOT NULL DEFAULT 0,
       timezone TEXT DEFAULT 'UTC',
+      timezone_user_set INTEGER NOT NULL DEFAULT 0,
       google_id TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -228,6 +239,89 @@ export async function createTempTestEnv(): Promise<TempTestEnvironment> {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE user_lesson_progress (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      lesson_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'in_progress',
+      score INTEGER DEFAULT 0,
+      time_spent_seconds INTEGER DEFAULT 0,
+      last_accessed_at TEXT DEFAULT (datetime('now')),
+      completed_at TEXT,
+      PRIMARY KEY (user_id, lesson_id)
+    );
+
+    CREATE TABLE user_kanji_progress (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kanji_id TEXT NOT NULL,
+      recognition_level INTEGER NOT NULL DEFAULT 0,
+      mastered INTEGER DEFAULT 0,
+      review_count INTEGER DEFAULT 0,
+      last_reviewed_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (user_id, kanji_id)
+    );
+
+    CREATE TABLE learning_attempts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      item_type TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      correct INTEGER NOT NULL,
+      quality INTEGER,
+      response_ms INTEGER,
+      modality TEXT NOT NULL DEFAULT 'recall',
+      local_hour INTEGER,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE sensei_conversations (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL,
+      intent TEXT,
+      emotion TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE user_daily_goals (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day_key TEXT NOT NULL,
+      targets_json TEXT NOT NULL,
+      dismissed_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (user_id, day_key)
+    );
+
+    CREATE TABLE placement_questions (
+      id TEXT PRIMARY KEY,
+      target_level TEXT NOT NULL,
+      category TEXT NOT NULL,
+      question TEXT NOT NULL,
+      question_romaji TEXT,
+      options_json TEXT NOT NULL,
+      correct_option_index INTEGER NOT NULL,
+      explanation TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE placement_attempts (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      target_level TEXT NOT NULL,
+      local_day_key TEXT NOT NULL,
+      question_ids_json TEXT NOT NULL,
+      option_orders_json TEXT NOT NULL,
+      answers_json TEXT,
+      issued_at TEXT NOT NULL,
+      submitted_at TEXT,
+      score INTEGER,
+      total_questions INTEGER NOT NULL,
+      passed INTEGER
+    );
   `);
 
   const poolShim: any = {
@@ -266,6 +360,13 @@ export async function createTempTestEnv(): Promise<TempTestEnvironment> {
     db,
     resetData() {
       sqlite.exec(`
+        DELETE FROM placement_attempts;
+        DELETE FROM placement_questions;
+        DELETE FROM user_daily_goals;
+        DELETE FROM sensei_conversations;
+        DELETE FROM learning_attempts;
+        DELETE FROM user_kanji_progress;
+        DELETE FROM user_lesson_progress;
         DELETE FROM email_delivery_logs;
         DELETE FROM auth_rate_limits;
         DELETE FROM password_reset_tokens;

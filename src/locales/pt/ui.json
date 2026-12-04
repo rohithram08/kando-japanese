@@ -95,6 +95,8 @@
     "take_quiz": "Questionário de prática"
   },
   "dashboard": {
+    "goals_dismissed": "Daily goals dismissed for today.",
+    "dismiss_today": "Dismiss today",
     "greeting_morning": "Bom Dia",
     "greeting_afternoon": "Boa Tarde",
     "greeting_evening": "Boa Noite",
@@ -699,6 +701,10 @@
     "stroke_complete": "Great job! Stroke order practiced!"
   },
   "placement": {
+    "pool_insufficient": "This placement test is being prepared and is not ready yet.",
+    "disabled": "Placement testing is currently disabled.",
+    "title": "Placement Test",
+    "server_graded_badge": "Server-verified qualification",
     "congrats": "Congratulations!",
     "congrats_desc": "You passed the qualification test!",
     "pass_requirement": "Pass Requirement",

@@ -14,9 +14,18 @@ export default function DailyGoal() {
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
   const progress = useDailyGoalsStore()
+  const syncFromServer = useDailyGoalsStore((s) => s.syncFromServer)
+  const dismissToday = useDailyGoalsStore((s) => s.dismissToday)
   const dailyXP = useProgressStore((s) => s.dailyXP)
   const awardDailyGoalXP = useProgressStore((s) => s.awardDailyGoalXP)
   const xpGoal = useSettingsStore((s) => s.dailyGoal)
+  const targets = progress.targets || GOAL_THRESHOLDS
+
+  useEffect(() => {
+    if (user?.id) {
+      void syncFromServer()
+    }
+  }, [user?.id, syncFromServer])
 
   const dailyGoals = [
     {
@@ -28,14 +37,14 @@ export default function DailyGoal() {
     },
     {
       id: 'review',
-      label: t('dashboard.goal_review', { count: GOAL_THRESHOLDS.review }, `SRS Review (${GOAL_THRESHOLDS.review} cards)`),
+      label: t('dashboard.goal_review', { count: targets.review }, `SRS Review (${targets.review} cards)`),
       Icon: RefreshCw,
       xp: 20,
       category: t('nav.srs', 'Review'),
     },
     {
       id: 'kanji',
-      label: t('dashboard.goal_kanji', { count: GOAL_THRESHOLDS.kanji }, `Study ${GOAL_THRESHOLDS.kanji} Kanji`),
+      label: t('dashboard.goal_kanji', { count: targets.kanji }, `Study ${targets.kanji} Kanji`),
       kanjiGlyph: '漢',
       xp: 8,
       category: t('nav.kanji', 'Kanji'),
@@ -51,7 +60,7 @@ export default function DailyGoal() {
 
   const completed = dailyGoals
     .map((g) => g.id)
-    .filter((id) => progress[id] >= GOAL_THRESHOLDS[id])
+    .filter((id) => progress[id] >= (targets[id] ?? GOAL_THRESHOLDS[id]))
 
   const totalXP = dailyGoals.reduce((sum, g) => sum + g.xp, 0)
   const earnedXP = dailyGoals.filter((g) => completed.includes(g.id)).reduce((sum, g) => sum + g.xp, 0)
@@ -77,6 +86,14 @@ export default function DailyGoal() {
     } catch {}
   }, [allDone, awardDailyGoalXP, user?.id, t])
 
+  if (progress.dismissed) {
+    return (
+      <div className="card p-4 flex items-center justify-between text-xs text-muted-foreground">
+        <span>{t('dashboard.goals_dismissed', 'Daily goals dismissed for today.')}</span>
+      </div>
+    )
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -88,6 +105,13 @@ export default function DailyGoal() {
         <div className="icon-badge bg-amber-50 dark:bg-amber-500/10">
           <Target className="w-4 h-4 text-amber-600 dark:text-amber-400" />
         </div>
+        <button
+          type="button"
+          onClick={() => void dismissToday(Boolean(user?.id))}
+          className="ml-auto text-[11px] font-medium text-muted-foreground hover:text-foreground transition-colors"
+        >
+          {t('dashboard.dismiss_today', 'Dismiss today')}
+        </button>
         <div className="flex-1">
           <h3 className="font-bold text-sm text-foreground">
             {t('dashboard.daily_goals_title', 'Daily Goals')}

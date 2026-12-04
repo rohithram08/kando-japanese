@@ -311,22 +311,24 @@ describe('Users Routes — Backend API', () => {
   });
 
   describe('POST /qualify-placement', () => {
-    it('fails closed with 503 PLACEMENT_UNAVAILABLE even when client submits 100% score', async () => {
-      const handler = getRouteHandler('/qualify-placement', 'post');
+    it('rejects client-supplied score/targetLevel via strict request validation', async () => {
+      const layer = usersRouter.stack.find(
+        (l: any) => l.route?.path === '/qualify-placement' && l.route?.methods?.post,
+      );
+      const validateMw = layer!.route!.stack[layer!.route!.stack.length - 2].handle;
       const req: any = {
         user: { userId: 'u-123' },
         body: { targetLevel: 'N1', score: 5, totalQuestions: 5 },
       };
       const next = vi.fn();
 
-      await handler(req, { json: vi.fn() }, next);
+      await validateMw(req, { json: vi.fn() } as any, next);
 
       expect(db.update).not.toHaveBeenCalled();
       expect(next).toHaveBeenCalledTimes(1);
       const err = next.mock.calls[0][0];
       expect(err).toBeInstanceOf(AppError);
-      expect(err.statusCode).toBe(503);
-      expect(err.code).toBe('PLACEMENT_UNAVAILABLE');
+      expect(err.statusCode).toBe(400);
     });
   });
 

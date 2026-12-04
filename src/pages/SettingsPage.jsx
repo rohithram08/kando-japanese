@@ -376,7 +376,7 @@ export default function SettingsPage() {
                 label={t('settings.study_level', 'Study Level')}
                 description={t(
                   'settings.study_level_desc',
-                  'Lessons, Grammar, Vocabulary, Kanji and Graded Reader show content up to this level. Higher levels unlock when you move up; lower levels always stay available. Placement testing is temporarily unavailable while server-side verification is upgraded.',
+                  'Lessons, Grammar, Vocabulary, Kanji and Graded Reader show content up to this level. Higher levels unlock when you move up; lower levels always stay available.',
                 )}
               >
                 <div className="flex gap-1.5 flex-wrap justify-end">

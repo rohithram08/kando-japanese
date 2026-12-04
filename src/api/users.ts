@@ -127,3 +127,65 @@ export function getAlertInbox(): Promise<{ alerts: InboxAlert[]; unread: number 
 export function markAlertsRead(ids?: string[]): Promise<{ success: boolean }> {
   return post<{ success: boolean }>('/users/alerts/read', ids ? { ids } : {});
 }
+
+export type PlacementLevel = 'N4' | 'N3' | 'N2' | 'N1';
+
+export interface PlacementStatusResponse {
+  enabled: boolean;
+  questionsPerAttempt: number;
+  passScore: number;
+  minPoolPerLevel: number;
+  cooldownMinutes: number;
+  dailyCap: number;
+  minDurationSeconds: number;
+  attemptsToday: number;
+  remainingToday: number;
+  poolCounts: Record<string, number>;
+  currentLevel: string;
+  studyLevel: string;
+}
+
+export interface PlacementClientQuestion {
+  id: string;
+  category: 'kanji' | 'vocabulary' | 'grammar' | 'reading';
+  question: string;
+  questionRomaji: string;
+  options: string[];
+}
+
+export interface PlacementAttemptStartResponse {
+  attemptId: string;
+  targetLevel: PlacementLevel;
+  totalQuestions: number;
+  passScore: number;
+  minDurationSeconds: number;
+  issuedAt: string;
+  questions: PlacementClientQuestion[];
+}
+
+export interface PlacementSubmissionResponse {
+  attemptId: string;
+  targetLevel: PlacementLevel;
+  score: number;
+  totalQuestions: number;
+  passScore: number;
+  passed: boolean;
+  currentLevel: string;
+  studyLevel: string;
+  unlockedLevels: string[];
+}
+
+export function getPlacementStatus(): Promise<PlacementStatusResponse> {
+  return get<PlacementStatusResponse>('/users/placement/status');
+}
+
+export function startPlacementAttempt(level: PlacementLevel): Promise<PlacementAttemptStartResponse> {
+  return get<PlacementAttemptStartResponse>(`/users/placement/${encodeURIComponent(level)}`);
+}
+
+export function submitPlacementAttempt(
+  attemptId: string,
+  answers: number[],
+): Promise<PlacementSubmissionResponse> {
+  return post<PlacementSubmissionResponse>('/users/qualify-placement', { attemptId, answers });
+}

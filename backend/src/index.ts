@@ -16,6 +16,7 @@ import { quizRouter } from './routes/quiz.js';
 import { aiRouter } from './routes/ai.js';
 import { senseiRouter } from './routes/sensei.js';
 import { internalRouter } from './routes/internal.js';
+import { goalsRouter } from './routes/goals.js';
 
 const app = express();
 
@@ -84,6 +85,7 @@ app.use('/api/league', leagueRouter);
 app.use('/api/social', socialRouter);
 app.use('/api/learning', learningRouter);
 app.use('/api/listening', listeningRouter);
+app.use('/api/goals', goalsRouter);
 app.use('/api/internal', internalRouter);
 
 // ─── Error Handler ───────────────────────────────────────────────────────────

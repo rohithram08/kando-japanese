@@ -95,6 +95,8 @@
     "take_quiz": "練習測驗"
   },
   "dashboard": {
+    "goals_dismissed": "Daily goals dismissed for today.",
+    "dismiss_today": "Dismiss today",
     "greeting_morning": "早安",
     "greeting_afternoon": "午安",
     "greeting_evening": "晚安",
@@ -699,6 +701,10 @@
     "stroke_complete": "Great job! Stroke order practiced!"
   },
   "placement": {
+    "pool_insufficient": "This placement test is being prepared and is not ready yet.",
+    "disabled": "Placement testing is currently disabled.",
+    "title": "Placement Test",
+    "server_graded_badge": "Server-verified qualification",
     "congrats": "Congratulations!",
     "congrats_desc": "You passed the qualification test!",
     "pass_requirement": "Pass Requirement",

@@ -67,6 +67,35 @@ function syncUserSettings(user: User | null) {
   }
 }
 
+export async function syncBrowserTimezoneIfNeeded(
+  user: (User & { timezoneUserSet?: boolean }) | null,
+  setState: (partial: Partial<AuthState>) => void,
+): Promise<void> {
+  if (!user?.id || typeof window === 'undefined') return;
+  const flagKey = `kando_tz_synced:${user.id}`;
+  try {
+    if (user.timezoneUserSet || (user.timezone && user.timezone !== 'UTC')) {
+      window.localStorage.setItem(flagKey, '1');
+      return;
+    }
+    if (window.localStorage.getItem(flagKey) === '1') return;
+
+    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!detected || detected === 'UTC') return;
+
+    // Validate detected IANA string locally before sending
+    new Intl.DateTimeFormat('en-US', { timeZone: detected }).format(new Date(0));
+
+    window.localStorage.setItem(flagKey, '1');
+    const updated = await usersApi.updateProfile({ timezone: detected, timezoneSource: 'auto' } as any);
+    if (updated) {
+      setState({ user: updated, profile: updated });
+    }
+  } catch {
+    // Non-blocking: ignore browser/network errors during initial timezone sync
+  }
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   profile: null,
@@ -81,6 +110,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       // Synchronize language and level settings on startup
       syncUserSettings(user);
+
+      // Guarded first-load timezone sync from browser (never overrides manual Settings choice)
+      await syncBrowserTimezoneIfNeeded(user, set);
 
       // Initialize progress store with user profile data
       if (user) {
@@ -107,6 +139,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // Instantly activate user's preferred language and study level
     syncUserSettings(user);
 
+    await syncBrowserTimezoneIfNeeded(user, set);
+
     try {
       await useProgressStore.getState().initializeProgress(user.id, user);
     } catch {
@@ -124,6 +158,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
     // Instantly activate user's preferred language and study level
     syncUserSettings(user);
+
+    await syncBrowserTimezoneIfNeeded(user, set);
 
     try {
       await useProgressStore.getState().initializeProgress(user.id, user);
@@ -213,6 +249,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     const updatedUser = await usersApi.updateProfile(updates);
+    if (updates.timezone && typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(`kando_tz_synced:${currentUser.id}`, '1');
+      } catch {}
+    }
     set({ user: updatedUser, profile: updatedUser });
 
     // Sync progress if level changed

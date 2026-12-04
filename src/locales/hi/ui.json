@@ -95,6 +95,8 @@
     "take_quiz": "अभ्यास क्विज़"
   },
   "dashboard": {
+    "goals_dismissed": "Daily goals dismissed for today.",
+    "dismiss_today": "Dismiss today",
     "greeting_morning": "सुप्रभात",
     "greeting_afternoon": "शुभ दोपहर",
     "greeting_evening": "शुभ संध्या",
@@ -699,6 +701,10 @@
     "stroke_complete": "शानदार! स्ट्रोक क्रम का अभ्यास किया गया!"
   },
   "placement": {
+    "pool_insufficient": "This placement test is being prepared and is not ready yet.",
+    "disabled": "Placement testing is currently disabled.",
+    "title": "Placement Test",
+    "server_graded_badge": "Server-verified qualification",
     "congrats": "बधाई हो!",
     "congrats_desc": "आपने योग्यता परीक्षा उत्तीर्ण कर ली है!",
     "pass_requirement": "उत्तीर्ण होने की आवश्यकता",
