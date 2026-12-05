@@ -151,3 +151,14 @@ DROP TABLE IF EXISTS `auth_refresh_tokens`;
 DROP TABLE IF EXISTS `auth_sessions`;
 ```
 Remove `0014_checkpoint_a_auth_email_security` from `__drizzle_migrations` if tracking manually.
+
+---
+
+## 7. Checkpoint B1–E Operational Controls & CI Gates
+- **CI Gates (Every Push & PR)**:
+  - `.github/workflows/backend-tests.yml`: runs backend `tsc --noEmit`, `npm run build`, and `vitest run` against a real `mysql:8.0` service container (testing migrations `0014`–`0017`).
+  - `.github/workflows/ci-quality.yml`: runs frontend `vite build`, full frontend `vitest run`, and `gitleaks/gitleaks-action@v2` (`fetch-depth: 0`) against `.gitleaks.toml`.
+- **Placement Security (`B1`)**: Answer keys live strictly in `placement_questions` (imported only via local CLI `npm --prefix backend run import:placement -- <file>`); `PLACEMENT_ENABLED=false` disables placement without a code redeploy.
+- **XP & League Integrity (`B3`)**: `xp_award_claims` (`0016`) enforces atomic idempotency across concurrent replays; `DAILY_XP_CAP` (default `500`) and `PROGRESS_RATE_LIMIT_PER_MIN` (default `60`) are configurable via env vars.
+- **Known Serverless Limitation (`C`)**: Non-auth rate limiters (`generalLimiter`, `aiLimiter`, `socialLimiter`, `progressUserLimiter`) use in-memory `MemoryStore` (per warm Vercel function instance); auth lockouts/rate limits (`authRateLimitService.ts`) and XP/placement limits (`xp_award_claims`, `placement_attempts`) are durable in TiDB.
+- **Release & Rollback Sequence**: Follow [docs/release-plan.md](./release-plan.md) for stacked merge order (`A -> B1 -> B2 -> B3 -> C -> D -> E`) and `0014 -> 0017` migration/rollback steps.
