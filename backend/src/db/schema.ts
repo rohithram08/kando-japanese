@@ -437,6 +437,41 @@ export const xpAwardClaims = mysqlTable('xp_award_claims', {
   userDayIdx: index('xp_award_claims_user_day_idx').on(table.userId, table.dayKey),
 }));
 
+// ─── Koe Lab Consent, Durable Quotas & Tough Words (Checkpoint G1) ───────────
+export const userKoeConsents = mysqlTable('user_koe_consents', {
+  userId: varchar('user_id', { length: 36 }).primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  consentedAt: datetime('consented_at'),
+  revokedAt: datetime('revoked_at'),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+});
+
+export const koeAiQuotas = mysqlTable('koe_ai_quotas', {
+  quotaKey: varchar('quota_key', { length: 120 }).primaryKey(),
+  scope: varchar('scope', { length: 16 }).notNull(),
+  dayKey: varchar('day_key', { length: 10 }).notNull(),
+  usedCount: int('used_count').default(0).notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  dayIdx: index('koe_ai_quotas_day_idx').on(table.dayKey, table.scope),
+}));
+
+export const userKoeToughWords = mysqlTable('user_koe_tough_words', {
+  id: varchar('id', { length: 36 }).primaryKey(),
+  userId: varchar('user_id', { length: 36 }).notNull().references(() => users.id, { onDelete: 'cascade' }),
+  wordKey: varchar('word_key', { length: 160 }).notNull(),
+  japanese: varchar('japanese', { length: 120 }).notNull(),
+  reading: varchar('reading', { length: 120 }).notNull(),
+  romaji: varchar('romaji', { length: 160 }).default('').notNull(),
+  meaning: varchar('meaning', { length: 255 }).default('').notNull(),
+  lastScore: int('last_score').default(0).notNull(),
+  attempts: int('attempts').default(1).notNull(),
+  mastered: boolean('mastered').default(false).notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userWordUq: uniqueIndex('user_koe_tough_words_user_word_uq').on(table.userId, table.wordKey),
+  userMasteredIdx: index('user_koe_tough_words_user_mastered_idx').on(table.userId, table.mastered, table.lastScore),
+}));
+
 // ─── Relations ───────────────────────────────────────────────────────────────
 export const usersRelations = relations(users, ({ many }) => ({
   lessonProgress: many(userLessonProgress),

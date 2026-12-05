@@ -156,7 +156,8 @@ export default function App() {
 
           {/* ── Other ── */}
           <Route path="/progress"            element={<Navigate to="/dashboard" replace />} />
-          <Route path="/speech"              element={<LazyRoute Component={SpeechPage} message="Loading speech engine..." />} />
+          <Route path="/koe-lab"             element={<LazyRoute Component={SpeechPage} message="Loading Koe Lab..." />} />
+          <Route path="/speech"              element={<Navigate to="/koe-lab" replace />} />
           <Route path="/settings"            element={<LazyRoute Component={SettingsPage} message="Loading settings..." />} />
           <Route path="/league"              element={<LazyRoute Component={LeaguePage} message="Loading leagues..." />} />
           <Route path="/achievements"        element={<LazyRoute Component={AchievementsPage} message="Loading achievements..." />} />

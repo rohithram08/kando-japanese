@@ -1,11 +1,23 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import axios from 'axios';
+import multer from 'multer';
 import { requireAuth } from '../middleware/auth.js';
 import { aiLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { env } from '../config/env.js';
 import { AppError } from '../middleware/errorHandler.js';
+import {
+  ALLOWED_AUDIO_MIMES,
+  KOE_MAX_AUDIO_BYTES,
+  KOE_MAX_DURATION_SECONDS,
+  evaluatePronunciationAudio,
+  getKoeConsent,
+  listToughWords,
+  normalizeBaseMime,
+  removeToughWord,
+  setKoeConsent,
+} from '../services/koeLabService.js';
 
 export const aiRouter = Router();
 
@@ -270,3 +282,109 @@ Return ONLY a valid JSON array (no markdown, no extra text):
     next(err);
   }
 });
+
+// ─── Koe Lab (声ラボ) — AI Pronunciation Studio (Checkpoint G1) ───────────────
+
+const koeAudioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: KOE_MAX_AUDIO_BYTES, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const baseMime = normalizeBaseMime(file.mimetype);
+    if (!ALLOWED_AUDIO_MIMES.has(baseMime)) {
+      cb(new AppError(400, 'Unsupported audio format. Please record WebM, MP4/M4A, OGG, or WAV.', 'INVALID_AUDIO_MIME') as any);
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+const koeConsentSchema = z.object({
+  body: z.object({
+    consented: z.boolean(),
+  }),
+});
+
+const pronunciationBodySchema = z.object({
+  targetJapanese: z.string().trim().min(1).max(120),
+  targetReading: z.string().trim().min(1).max(120),
+  targetRomaji: z.string().trim().max(160).optional(),
+  meaning: z.string().trim().max(255).optional(),
+  nativeLanguage: z.string().trim().max(40).optional(),
+  durationSeconds: z.coerce.number().min(0.1).max(60).optional(),
+});
+
+aiRouter.get('/koe-lab/consent', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json(await getKoeConsent(req.user!.userId));
+  } catch (err) {
+    next(err);
+  }
+});
+
+aiRouter.put('/koe-lab/consent', requireAuth, validate(koeConsentSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json(await setKoeConsent(req.user!.userId, req.body.consented));
+  } catch (err) {
+    next(err);
+  }
+});
+
+aiRouter.get('/koe-lab/tough-words', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const words = await listToughWords(req.user!.userId);
+    res.json({ words, threshold: env.KOE_TOUGH_WORD_THRESHOLD });
+  } catch (err) {
+    next(err);
+  }
+});
+
+aiRouter.delete('/koe-lab/tough-words/:wordKey', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const wordKey = String(req.params.wordKey || '').trim().slice(0, 160);
+    if (!wordKey) throw new AppError(400, 'wordKey is required', 'INVALID_WORD_KEY');
+    await removeToughWord(req.user!.userId, wordKey);
+    res.json({ removed: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+aiRouter.post(
+  '/pronunciation-check',
+  requireAuth,
+  aiLimiter,
+  koeAudioUpload.single('audio'),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      if (!req.file || !req.file.buffer) {
+        throw new AppError(400, 'Audio clip is required', 'NO_AUDIO_FILE');
+      }
+
+      const parsed = pronunciationBodySchema.safeParse(req.body);
+      if (!parsed.success) {
+        throw new AppError(400, 'Invalid pronunciation check parameters', 'VALIDATION_ERROR');
+      }
+
+      const { targetJapanese, targetReading, targetRomaji, meaning, nativeLanguage, durationSeconds } = parsed.data;
+      if (typeof durationSeconds === 'number' && durationSeconds > KOE_MAX_DURATION_SECONDS) {
+        throw new AppError(400, `Audio clip must be ${KOE_MAX_DURATION_SECONDS} seconds or shorter.`, 'AUDIO_TOO_LONG');
+      }
+
+      const result = await evaluatePronunciationAudio({
+        userId: req.user!.userId,
+        audioBuffer: req.file.buffer,
+        mimeType: req.file.mimetype,
+        durationSeconds,
+        targetJapanese,
+        targetReading,
+        targetRomaji,
+        meaning,
+        nativeLanguage,
+      });
+
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);

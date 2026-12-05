@@ -25,13 +25,27 @@ import {
   Check,
   Search,
   Dices,
+  Sparkles,
+  ShieldCheck,
+  AlertCircle,
+  Bookmark,
+  Trash2,
 } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { useStudyLevel } from '../hooks/useStudyLevel'
 import { useAuthStore } from '../store/authStore'
 import { useProgressStore } from '../store/progressStore'
 import PitchContourVisualizer from '../components/pitch/PitchContourVisualizer'
-import { getPitchAccent, segmentMorae } from '../data/pitch/pitchData'
+import { getPitchAccent } from '../data/pitch/pitchData'
+import { analyzeMoraPronunciation, tokenizeMorae } from '../utils/moraDiff'
+import { acquireMicStream } from '../utils/audioMic'
+import {
+  checkPronunciation,
+  getKoeConsent,
+  getKoeToughWords,
+  removeKoeToughWord,
+  setKoeConsent as updateKoeConsentApi,
+} from '../api/ai'
 import {
   SPEECH_TRACK_ORDER,
   getDailyRandomWords,
@@ -129,7 +143,9 @@ function writeDailyStorage(data) {
 export default function SpeechPage() {
   const { t, locale, displayLanguage } = useI18n()
   const { studyLevel, unlocked } = useStudyLevel()
-  const userId = useAuthStore((s) => s.user?.id)
+  const user = useAuthStore((s) => s.user)
+  const userId = user?.id
+  const userNativeLanguage = user?.nativeLanguage || (displayLanguage === 'ta' ? 'Tamil' : 'English')
   const addXP = useProgressStore((s) => s.addXP)
 
   const effectiveLocale = useMemo(() => {
@@ -171,6 +187,29 @@ export default function SpeechPage() {
     () => typeof window !== 'undefined' && ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)
   )
   const recognitionRef = useRef(null)
+  const mediaRecorderRef = useRef(null)
+  const micHandleRef = useRef(null)
+  const recordTimeoutRef = useRef(null)
+  const recordStartedAtRef = useRef(0)
+
+  // Koe Lab AI consent, tough words, slow-mo voice availability & fallback notice
+  const [koeConsented, setKoeConsented] = useState(false)
+  const [showConsentModal, setShowConsentModal] = useState(false)
+  const [consentSaving, setConsentSaving] = useState(false)
+  const [toughWords, setToughWords] = useState([])
+  const [aiChecking, setAiChecking] = useState(false)
+  const [aiFallbackNotice, setAiFallbackNotice] = useState(null)
+  const [missingJaVoice, setMissingJaVoice] = useState(false)
+  const [micErrorMsg, setMicErrorMsg] = useState(null)
+
+  const canRecordAudio = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      Boolean(navigator.mediaDevices?.getUserMedia) &&
+      typeof MediaRecorder !== 'undefined',
+    []
+  )
 
   // Keep default level synced to studyLevel until user picks an unlocked tab manually
   useEffect(() => {
@@ -180,9 +219,48 @@ export default function SpeechPage() {
   }, [studyLevel, unlocked, pickedLevel])
 
   useEffect(() => {
+    if (!userId) return
+    let active = true
+    getKoeConsent()
+      .then((res) => {
+        if (active) setKoeConsented(Boolean(res?.consented))
+      })
+      .catch(() => {})
+    getKoeToughWords()
+      .then((res) => {
+        if (active && Array.isArray(res?.words)) setToughWords(res.words)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [userId])
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return undefined
+    const checkVoices = () => {
+      const voices = window.speechSynthesis.getVoices?.() || []
+      if (voices.length > 0) {
+        const hasJa = voices.some((v) => String(v.lang || '').toLowerCase().startsWith('ja'))
+        setMissingJaVoice(!hasJa)
+      }
+    }
+    checkVoices()
+    window.speechSynthesis.addEventListener?.('voiceschanged', checkVoices)
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', checkVoices)
+    }
+  }, [])
+
+  useEffect(() => {
     return () => {
       try {
         recognitionRef.current?.stop?.()
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop()
+        }
+        micHandleRef.current?.release?.()
+        if (recordTimeoutRef.current) clearTimeout(recordTimeoutRef.current)
         window.speechSynthesis?.cancel?.()
       } catch {
         // Ignore cleanup errors
@@ -228,17 +306,40 @@ export default function SpeechPage() {
     })
   }, [levelWordPool, explorerPos, explorerQuery])
 
+  const toughTrackItems = useMemo(
+    () =>
+      toughWords.map((w) => ({
+        id: `tough-${w.wordKey}`,
+        wordKey: w.wordKey,
+        jp: w.japanese,
+        reading: w.reading,
+        romaji: w.romaji,
+        en: w.meaning || w.romaji || w.japanese,
+        lastScore: w.lastScore,
+        mastered: w.mastered,
+        level: selectedLevel,
+      })),
+    [toughWords, selectedLevel]
+  )
+
   const activeItems = useMemo(() => {
     if (activeTrack === 'daily_10') return dailyWords
+    if (activeTrack === 'tough_words') return toughTrackItems
     if (activeTrack === 'word_bank') {
       return filteredExplorerWords.length > 0 ? filteredExplorerWords : levelWordPool
     }
     return getStaticTrackItems(activeTrack, selectedLevel, unlocked)
-  }, [activeTrack, dailyWords, filteredExplorerWords, levelWordPool, selectedLevel, unlocked])
+  }, [activeTrack, dailyWords, toughTrackItems, filteredExplorerWords, levelWordPool, selectedLevel, unlocked])
 
   const safeIndex = Math.min(currentIndex, Math.max(0, activeItems.length - 1))
-  const current = activeItems[safeIndex] || dailyWords[0] || levelWordPool[0]
-  const activeTrackMeta = SPEECH_TRACK_ORDER.find((tr) => tr.id === activeTrack) || SPEECH_TRACK_ORDER[0]
+  const current = activeItems[safeIndex] || (activeTrack === 'tough_words' ? null : dailyWords[0] || levelWordPool[0])
+  const activeTrackMeta =
+    activeTrack === 'tough_words'
+      ? {
+          id: 'tough_words',
+          description: t('koe.tough_words_desc', 'Words you scored under 75% — drill them with slow-mo & mora feedback.'),
+        }
+      : SPEECH_TRACK_ORDER.find((tr) => tr.id === activeTrack) || SPEECH_TRACK_ORDER[0]
 
   const pitchData = useMemo(() => {
     if (!current) return null
@@ -248,7 +349,7 @@ export default function SpeechPage() {
   const moraeList = useMemo(() => {
     if (!current) return []
     const src = current.reading || current.jp || ''
-    return segmentMorae(src)
+    return tokenizeMorae(src)
   }, [current])
 
   const markItemCompleted = useCallback(
@@ -315,11 +416,20 @@ export default function SpeechPage() {
   }
 
   const speak = useCallback((text, rate = playbackRate) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) return
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text) {
+      setMissingJaVoice(true)
+      return
+    }
     try {
+      const voices = window.speechSynthesis.getVoices?.() || []
+      const jaVoice = voices.find((v) => String(v.lang || '').toLowerCase().startsWith('ja'))
+      if (voices.length > 0 && !jaVoice) {
+        setMissingJaVoice(true)
+      }
       window.speechSynthesis.cancel()
       const utterance = new SpeechSynthesisUtterance(text)
       utterance.lang = 'ja-JP'
+      if (jaVoice) utterance.voice = jaVoice
       utterance.rate = rate
       window.speechSynthesis.speak(utterance)
     } catch {
@@ -327,60 +437,232 @@ export default function SpeechPage() {
     }
   }, [playbackRate])
 
-  const startListening = () => {
-    if (!supported || !current) return
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
-    const recognition = new SpeechRecognition()
-    recognition.lang = 'ja-JP'
-    recognition.interimResults = false
-    recognition.maxAlternatives = 1
+  const refreshToughWords = useCallback(() => {
+    if (!userId) return
+    getKoeToughWords()
+      .then((res) => {
+        if (Array.isArray(res?.words)) setToughWords(res.words)
+      })
+      .catch(() => {})
+  }, [userId])
 
-    setResult(null)
-    setIsListening(true)
-    playClick()
-
-    recognition.onresult = (event) => {
-      const spoken = event.results[0][0].transcript
-      const similarity = calculateSimilarity(spoken, current.jp, current.reading)
-
-      setResult({ spoken, similarity })
-      if (similarity >= 70) {
-        playSuccess()
-        if (activeTrack === 'daily_10') {
-          markItemCompleted(current.id)
-        }
-      } else {
-        playError()
-      }
-      setIsListening(false)
-    }
-
-    recognition.onerror = () => {
-      setIsListening(false)
-      playError()
-    }
-
-    recognition.onend = () => {
-      setIsListening(false)
-    }
-
-    recognitionRef.current = recognition
+  const handleToggleConsent = async (consented) => {
+    setConsentSaving(true)
     try {
-      recognition.start()
+      const res = await updateKoeConsentApi(consented)
+      setKoeConsented(Boolean(res?.consented))
+      setShowConsentModal(false)
     } catch {
-      setIsListening(false)
-      playError()
+      // Ignore consent save error
+    } finally {
+      setConsentSaving(false)
     }
   }
 
-  useEffect(() => {
-    return () => {
-      try { recognitionRef.current?.abort() } catch {}
+  const handleRemoveToughWord = async (wordKey) => {
+    try {
+      await removeKoeToughWord(wordKey)
+      setToughWords((prev) => prev.filter((w) => w.wordKey !== wordKey))
+    } catch {
+      // Ignore delete error
     }
-  }, [])
+  }
+
+  const runClientFallbackAnalysis = useCallback(
+    (spokenText, notice) => {
+      if (!current) return
+      const analysis = analyzeMoraPronunciation({
+        targetJapanese: current.jp,
+        targetReading: current.reading || current.jp,
+        heardTranscript: spokenText,
+        nativeLanguage: userNativeLanguage,
+      })
+      setAiFallbackNotice(notice || null)
+      setResult({
+        spoken: spokenText,
+        similarity: analysis.score,
+        estimateLabel: analysis.estimateLabel,
+        moraResults: analysis.moraResults,
+        tips: analysis.tips,
+        source: 'client',
+      })
+      if (analysis.score >= 75) {
+        playSuccess()
+        if (activeTrack === 'daily_10') markItemCompleted(current.id)
+      } else {
+        playError()
+      }
+    },
+    [current, userNativeLanguage, activeTrack, markItemCompleted]
+  )
+
+  const startBrowserSpeechRecognition = useCallback(
+    (fallbackNotice = null) => {
+      if (!supported || !current) {
+        setIsListening(false)
+        return
+      }
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
+      const recognition = new SpeechRecognition()
+      recognition.lang = 'ja-JP'
+      recognition.interimResults = false
+      recognition.maxAlternatives = 1
+
+      setResult(null)
+      setMicErrorMsg(null)
+      setIsListening(true)
+      playClick()
+
+      recognition.onresult = (event) => {
+        const spoken = event.results[0][0].transcript
+        runClientFallbackAnalysis(spoken, fallbackNotice)
+        setIsListening(false)
+      }
+
+      recognition.onerror = () => {
+        setIsListening(false)
+        playError()
+      }
+
+      recognition.onend = () => {
+        setIsListening(false)
+      }
+
+      recognitionRef.current = recognition
+      try {
+        recognition.start()
+      } catch {
+        setIsListening(false)
+        playError()
+      }
+    },
+    [supported, current, runClientFallbackAnalysis]
+  )
+
+  const startAiAudioRecording = async () => {
+    if (!current || !canRecordAudio) return
+    setResult(null)
+    setMicErrorMsg(null)
+    setAiFallbackNotice(null)
+
+    const micRes = await acquireMicStream({
+      onDisconnected: () => {
+        setIsListening(false)
+        setMicErrorMsg(t('audio.err_device_unplugged', 'Microphone was disconnected or changed. Reconnect your mic and tap Retry.'))
+      },
+    })
+    if (!micRes.ok) {
+      setMicErrorMsg(t(`audio.${micRes.error}`, 'Could not access microphone. Please check permissions.'))
+      playError()
+      return
+    }
+
+    micHandleRef.current = micRes
+    const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+    const mimeType = preferredTypes.find((type) => MediaRecorder.isTypeSupported?.(type)) || ''
+    const chunks = []
+
+    try {
+      const recorder = mimeType ? new MediaRecorder(micRes.stream, { mimeType }) : new MediaRecorder(micRes.stream)
+      const actualMime = recorder.mimeType || mimeType || 'audio/webm'
+      mediaRecorderRef.current = recorder
+      recordStartedAtRef.current = Date.now()
+      setIsListening(true)
+      playClick()
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data)
+      }
+
+      recorder.onstop = async () => {
+        if (recordTimeoutRef.current) {
+          clearTimeout(recordTimeoutRef.current)
+          recordTimeoutRef.current = null
+        }
+        micHandleRef.current?.release?.()
+        micHandleRef.current = null
+        setIsListening(false)
+
+        const blob = new Blob(chunks, { type: actualMime })
+        if (blob.size === 0) return
+        const durationSeconds = Math.max(0.2, Math.min(10, (Date.now() - recordStartedAtRef.current) / 1000))
+
+        setAiChecking(true)
+        try {
+          const res = await checkPronunciation({
+            audioBlob: blob,
+            mimeType: actualMime,
+            durationSeconds,
+            targetJapanese: current.jp,
+            targetReading: current.reading || current.jp,
+            targetRomaji: current.romaji,
+            meaning: current.en,
+            nativeLanguage: userNativeLanguage,
+          })
+          setResult({
+            spoken: res.transcript,
+            similarity: res.score,
+            estimateLabel: res.estimateLabel,
+            moraResults: res.moraResults,
+            tips: res.tips,
+            advisoryDurationSec: res.advisoryDurationSec,
+            source: 'ai',
+          })
+          if (res.score >= 75) {
+            playSuccess()
+            if (activeTrack === 'daily_10') markItemCompleted(current.id)
+          } else {
+            playError()
+          }
+          refreshToughWords()
+        } catch (err) {
+          const code = err?.code
+          const notice =
+            code === 'KOE_USER_QUOTA_EXCEEDED' || code === 'KOE_GLOBAL_QUOTA_EXCEEDED'
+              ? t('koe.quota_fallback', 'Daily AI quota reached — using offline mora analyzer.')
+              : t('koe.ai_fallback', 'AI speech check unavailable — using offline mora analyzer.')
+          setAiFallbackNotice(notice)
+          // Fall back cleanly to browser recognition or prompt user to retry in browser mode
+          if (supported) {
+            startBrowserSpeechRecognition(notice)
+          }
+        } finally {
+          setAiChecking(false)
+        }
+      }
+
+      recorder.start()
+      recordTimeoutRef.current = setTimeout(() => {
+        if (recorder.state !== 'inactive') {
+          recorder.stop()
+        }
+      }, 10_000)
+    } catch {
+      micHandleRef.current?.release?.()
+      micHandleRef.current = null
+      setIsListening(false)
+      startBrowserSpeechRecognition()
+    }
+  }
+
+  const startListening = () => {
+    if (!current) return
+    if (userId && canRecordAudio) {
+      if (!koeConsented) {
+        setShowConsentModal(true)
+        return
+      }
+      void startAiAudioRecording()
+      return
+    }
+    startBrowserSpeechRecognition()
+  }
 
   const stopListening = () => {
-    recognitionRef.current?.stop()
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop()
+    }
+    recognitionRef.current?.stop?.()
     setIsListening(false)
   }
 
@@ -425,9 +707,9 @@ export default function SpeechPage() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 pb-24 pt-2 space-y-5">
       <SEO
-        title="Speech Lab — Pronunciation, Pitch & Daily 10 Practice"
-        description="Practice Japanese pronunciation and pitch accent with Daily 10 random words across 1,500+ vocabulary items per JLPT N5-N1 level."
-        path="/speech"
+        title="Koe Lab (声ラボ) — AI Pronunciation & Mora Studio"
+        description="Practice Japanese pronunciation with Koe Lab (声ラボ): AI-estimated mora breakdown, slow-mo audio, curated coaching tips, and My Tough Words drills."
+        path="/koe-lab"
       />
 
       {/* Studio Header Card */}
@@ -446,7 +728,7 @@ export default function SpeechPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-                {t('speech.title', 'Speech Lab')}
+                {t('koe.title', 'Koe Lab (声ラボ)')}
               </h1>
               <p className="text-xs sm:text-sm text-indigo-100/80 mt-0.5">
                 {activeTrackMeta.description}
@@ -517,7 +799,7 @@ export default function SpeechPage() {
           ) : null}
 
           {/* Track Navigation Pills */}
-          <div className="flex flex-wrap gap-1.5 pt-1" role="tablist" aria-label="Speech Lab Tracks">
+          <div className="flex flex-wrap gap-1.5 pt-1" role="tablist" aria-label="Koe Lab Tracks">
             {SPEECH_TRACK_ORDER.map((track) => {
               const Icon = TRACK_ICONS[track.id] || MessageSquare
               const active = activeTrack === track.id
@@ -539,9 +821,118 @@ export default function SpeechPage() {
                 </button>
               )
             })}
+            {userId && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTrack === 'tough_words'}
+                onClick={() => handleSelectTrack('tough_words')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                  activeTrack === 'tough_words'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'bg-white/10 text-indigo-100 hover:bg-white/20'
+                }`}
+              >
+                <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{t('koe.tough_words_tab', 'My Tough Words')}</span>
+                {toughWords.length > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500 text-white">
+                    {toughWords.length}
+                  </span>
+                )}
+              </button>
+            )}
           </div>
         </div>
       </motion.section>
+
+      {/* AI Audio Consent Status & Revocation / Explicit Prompt */}
+      {userId && koeConsented && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/5 px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-semibold">
+            <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('koe.consent_active', 'AI audio check enabled (audio is never stored or logged).')}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleToggleConsent(false)}
+            disabled={consentSaving}
+            className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+          >
+            {t('koe.revoke_consent', 'Revoke AI Audio Consent')}
+          </button>
+        </div>
+      )}
+
+      {showConsentModal && (
+        <div role="dialog" aria-modal="true" className="rounded-3xl border-2 border-indigo-500/30 bg-card p-5 shadow-lg space-y-3">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-indigo-500 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1.5">
+              <h2 className="text-sm font-black text-foreground">
+                {t('koe.consent_title', 'Allow AI Pronunciation Check?')}
+              </h2>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {t(
+                  'koe.consent_body',
+                  'When you tap the mic, Koe Lab sends your short (<=10s) audio clip with language=ja to Groq Whisper to estimate mora accuracy. Kando never stores or logs your audio, and you can revoke consent anytime.'
+                )}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setShowConsentModal(false)
+                startBrowserSpeechRecognition()
+              }}
+              className="px-3.5 py-2 rounded-xl text-xs font-bold border border-border bg-muted hover:bg-muted/80 text-foreground cursor-pointer"
+            >
+              {t('koe.browser_only', 'Use Browser-Only Mode')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleToggleConsent(true)}
+              disabled={consentSaving}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer"
+            >
+              {t('koe.allow_ai_audio', 'Allow AI Audio Check')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {missingJaVoice && (
+        <div role="status" className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>
+            {t(
+              'koe.no_ja_voice',
+              'No Japanese voice is installed in your browser/device settings. Install a Japanese TTS voice or use AI voice check.'
+            )}
+          </span>
+        </div>
+      )}
+
+      {aiFallbackNotice && (
+        <div role="status" className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-200 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{aiFallbackNotice}</span>
+        </div>
+      )}
+
+      {activeTrack === 'tough_words' && toughTrackItems.length === 0 && (
+        <div className="rounded-3xl border border-dashed border-border p-8 text-center space-y-2 bg-surface">
+          <Bookmark className="w-8 h-8 mx-auto text-muted-foreground/60" aria-hidden="true" />
+          <p className="text-sm font-bold text-foreground">
+            {t('koe.tough_words_empty_title', 'No tough words saved yet')}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {t('koe.tough_words_empty_hint', 'Any word you score under 75% in Koe Lab is automatically saved here for focused practice.')}
+          </p>
+        </div>
+      )}
 
       {/* Track Specific Toolbar: Daily 10 Queue Strip */}
       {activeTrack === 'daily_10' && (
@@ -869,7 +1260,7 @@ export default function SpeechPage() {
               {[
                 { rate: 1.0, label: t('speech.listen_normal', 'Listen Normal') + ' (1.0x)', accent: true },
                 { rate: 0.85, label: 'Clear Pace (0.85x)', accent: false },
-                { rate: 0.7, label: t('speech.listen_slow', 'Slow Pace') + ' (0.7x)', accent: false },
+                { rate: 0.65, label: t('koe.slow_mo', 'Slow-Mo') + ' (0.65x)', accent: false },
               ].map((opt) => (
                 <button
                   key={opt.rate}
@@ -915,7 +1306,7 @@ export default function SpeechPage() {
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.92 }}
                   onClick={isListening ? stopListening : startListening}
-                  disabled={!supported}
+                  disabled={aiChecking || (!canRecordAudio && !supported)}
                   aria-label={isListening ? 'Stop recording pronunciation' : 'Start speaking pronunciation'}
                   className={`relative z-10 w-20 h-20 rounded-full flex items-center justify-center shadow-lg transition-all ${
                     isListening
@@ -934,12 +1325,29 @@ export default function SpeechPage() {
               </div>
 
               <p className="text-xs font-bold mt-3 text-muted-foreground text-center">
-                {!supported
-                  ? 'Live speech scoring works in Chromium browsers — use Listen + Mark Practiced anytime'
-                  : isListening
-                    ? t('speech.listening', 'Listening... speak clearly in Japanese')
-                    : t('speech.tap_to_speak', 'Tap to speak & check pronunciation')}
+                {aiChecking
+                  ? t('koe.analyzing', 'Analyzing your pronunciation...')
+                  : !canRecordAudio && !supported
+                    ? t('koe.browser_unsupported', 'Live speech scoring works in modern browsers — use Slow-Mo Listen + Mark Practiced anytime')
+                    : isListening
+                      ? t('speech.listening', 'Listening... speak clearly in Japanese')
+                      : t('speech.tap_to_speak', 'Tap to speak & check pronunciation')}
               </p>
+              {micErrorMsg && (
+                <p role="alert" className="text-xs font-semibold text-rose-500 mt-1.5 text-center">
+                  {micErrorMsg}
+                </p>
+              )}
+              {activeTrack === 'tough_words' && current?.wordKey && (
+                <button
+                  type="button"
+                  onClick={() => void handleRemoveToughWord(current.wordKey)}
+                  className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-muted-foreground hover:text-rose-500 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{t('koe.remove_tough_word', 'Remove from My Tough Words')}</span>
+                </button>
+              )}
             </div>
           </motion.div>
         </AnimatePresence>
@@ -954,8 +1362,8 @@ export default function SpeechPage() {
             exit={{ opacity: 0 }}
             className="rounded-3xl border shadow-sm p-5 bg-surface border-border space-y-3"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <Award
                   className={`w-5 h-5 ${result.similarity >= 80 ? 'text-emerald-500' : 'text-amber-500'}`}
                   aria-hidden="true"
@@ -963,11 +1371,42 @@ export default function SpeechPage() {
                 <h3 className="font-bold text-foreground">
                   {t('speech.pronunciation_score', 'Pronunciation Result')}
                 </h3>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300">
+                  <Sparkles className="w-3 h-3" aria-hidden="true" />
+                  <span>{result.estimateLabel || 'AI estimate'}</span>
+                </span>
               </div>
               <span className={`text-2xl font-black ${getScoreColor(result.similarity)}`}>
                 {result.similarity}%
               </span>
             </div>
+
+            {Array.isArray(result.moraResults) && result.moraResults.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 justify-center py-1">
+                {result.moraResults.map((m, idx) => {
+                  const tone =
+                    m.status === 'matched'
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : m.status === 'shortened'
+                        ? 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-200'
+                        : m.status === 'confused'
+                          ? 'bg-orange-500/15 border-orange-500/40 text-orange-800 dark:text-orange-200'
+                          : 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300'
+                  return (
+                    <button
+                      key={`${m.mora}-${idx}`}
+                      type="button"
+                      onClick={() => speak(m.mora, 0.65)}
+                      title={m.heard ? `${m.status} (heard: ${m.heard})` : m.status}
+                      className={`px-2.5 py-1.5 rounded-xl border text-center cursor-pointer transition-transform active:scale-95 ${tone}`}
+                    >
+                      <div className="font-japanese text-sm font-black">{m.mora}</div>
+                      <div className="text-[10px] font-bold uppercase tracking-tight">{m.status}</div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
 
             <div className="space-y-1.5 text-sm bg-muted/40 rounded-2xl p-3.5 border border-border/40">
               <div className="flex gap-2">
@@ -1000,12 +1439,30 @@ export default function SpeechPage() {
               />
             </div>
 
+            {Array.isArray(result.tips) && result.tips.length > 0 && (
+              <div className="space-y-2 pt-1">
+                {result.tips.map((tipItem, i) => (
+                  <div
+                    key={`${tipItem.errorType}-${i}`}
+                    className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-3 space-y-0.5"
+                  >
+                    <p className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
+                      {tipItem.title}
+                    </p>
+                    <p className="text-xs text-foreground/85 leading-relaxed">
+                      {tipItem.tip}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <p className="text-center text-xs font-bold text-foreground/80 pt-1">
               {result.similarity >= 85
-                ? 'Excellent Tokyo pronunciation! Clean rhythm and clarity.'
+                ? t('koe.feedback_high', 'Strong rhythm estimate! Listen once at 0.65x if you want to double-check vowel length.')
                 : result.similarity >= 65
-                  ? 'Good attempt! Listen at 0.7x pace once more and match the mora beat.'
-                  : 'Keep practicing! Match the high/low pitch curve and vowel length.'}
+                  ? t('koe.feedback_mid', 'Close attempt! Listen at 0.65x slow-mo once more and match each mora beat.')
+                  : t('koe.feedback_low', 'Keep practicing! Tap any highlighted mora above and listen at 0.65x speed.')}
             </p>
           </motion.div>
         )}

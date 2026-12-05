@@ -96,6 +96,12 @@ describe.skipIf(!runMysqlSuite)('Real MySQL 8 Migration 0014 & Atomic Upsert Con
       'utf8',
     );
     await pool.query(sql0017);
+
+    const sql0018 = await fs.readFile(
+      path.resolve(process.cwd(), 'src/db/migrations/0018_checkpoint_g1_koe_lab.sql'),
+      'utf8',
+    );
+    await pool.query(sql0018);
     dbHolder.current = drizzle(pool, { schema, mode: 'default' });
   });
 
@@ -296,5 +302,34 @@ describe.skipIf(!runMysqlSuite)('Real MySQL 8 Migration 0014 & Atomic Upsert Con
       env.PLACEMENT_MIN_DURATION_SECONDS = prevMin;
       env.PLACEMENT_ENABLED = prevEnabled;
     }
+  });
+
+  it('applies migration 0018 cleanly and enforces user_koe_consents / user_koe_tough_words FKs in MySQL 8', async () => {
+    await dbHolder.current.insert(schema.users).values({
+      id: 'u-koe-1',
+      email: 'koe-mysql@kandojapanese.cyou',
+      username: 'KoeMySQL',
+      passwordHash: 'hash',
+    });
+    await dbHolder.current.insert(schema.userKoeConsents).values({
+      userId: 'u-koe-1',
+      consentedAt: new Date(),
+    });
+    await dbHolder.current.insert(schema.userKoeToughWords).values({
+      id: 'kw-1',
+      userId: 'u-koe-1',
+      wordKey: 'おばあさん',
+      japanese: 'お祖母さん',
+      reading: 'おばあさん',
+      romaji: 'obaasan',
+      meaning: 'grandmother',
+      lastScore: 55,
+    });
+
+    await dbHolder.current.delete(schema.users).where(eq(schema.users.id, 'u-koe-1'));
+    const consentsLeft = await dbHolder.current.query.userKoeConsents.findMany();
+    const toughLeft = await dbHolder.current.query.userKoeToughWords.findMany();
+    expect(consentsLeft).toHaveLength(0);
+    expect(toughLeft).toHaveLength(0);
   });
 });

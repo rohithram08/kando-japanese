@@ -277,11 +277,11 @@ export default function Dashboard() {
                 type="button"
                 whileHover={{ scale: 1.02 }}
                 whileTap={{ scale: 0.98 }}
-                onClick={() => navigate('/speech')}
+                onClick={() => navigate('/koe-lab')}
                 className="bg-white/10 hover:bg-white/20 backdrop-blur-md text-white/95 rounded-xl py-2.5 px-3.5 text-sm font-medium flex items-center gap-2 border border-white/15 transition-colors cursor-pointer"
               >
                 <Mic className="w-4 h-4 text-rose-300 shrink-0" />
-                <span>Daily 10 Speech</span>
+                <span>Koe Lab (声ラボ)</span>
               </motion.button>
             </div>
           </div>

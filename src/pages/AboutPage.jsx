@@ -22,8 +22,8 @@ const PILLARS = [
   },
   {
     icon: Mic,
-    title: 'Speech Lab & Tokyo Pitch Contours',
-    desc: 'Daily 10 random word practice tailored to your JLPT level, Tokyo NHK pitch minimal pairs, mora rhythm timing, and real-time voice scoring.',
+    title: 'Koe Lab (声ラボ) & Tokyo Pitch Contours',
+    desc: 'Daily 10 random word practice tailored to your JLPT level, AI-assisted mora pronunciation estimates, curated Tamil & English coaching tips, and My Tough Words drills.',
   },
 ]
 

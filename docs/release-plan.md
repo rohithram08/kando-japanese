@@ -10,6 +10,7 @@ Merge strictly in stacked order after staging verification passes:
 6. `feature/checkpoint-d` (`D` — hardened mic error classification, track/`AudioContext` release on unmount, text-only fallback, `docs/audio-test-matrix.md`)
 7. `feature/checkpoint-e` (`E` — release plan, full CI with MySQL 8 + frontend + gitleaks, updated security ops)
 8. `feature/checkpoint-f-hardening` (`F` — B3/streak/XP-cap concurrency hardening, injected test seam, `(created_at, id)` inbox cursor, C/B2 UI & tree-shaking follow-ups, expanded `mysqlReal.test.ts`)
+9. `feature/checkpoint-g1` (`G1` — Koe Lab (声ラボ) AI pronunciation studio, migration `0018`, deterministic mora diff + Tamil/EN curated tips, revocable consent, durable daily quotas, `My Tough Words`, `0.65x` slow-mo)
 
 ---
 

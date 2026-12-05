@@ -548,7 +548,7 @@
     "target": "Alvo",
     "you_said": "Você disse",
     "studio_kicker": "Estúdio de Entonação e Fala de Tóquio",
-    "title": "Laboratório de Fala",
+    "title": "Koe Lab (声ラボ)",
     "your_level": "Nível",
     "track_daily_10": "10 Palavras Diárias",
     "track_word_bank": "Explorador de 1.000+ Palavras",
@@ -809,5 +809,28 @@
     "type_streak": "Keep your streak alive today! 🔥",
     "type_cheer": "Ganbatte! You can do it! 🌸",
     "type_league": "Great job in the league! Keep climbing! 🏆"
+  },
+  "koe": {
+    "title": "Koe Lab (声ラボ)",
+    "tough_words_tab": "My Tough Words",
+    "tough_words_desc": "Words you scored under 75% — drill them with slow-mo & mora feedback.",
+    "tough_words_empty_title": "No tough words saved yet",
+    "tough_words_empty_hint": "Any word you score under 75% in Koe Lab is automatically saved here for focused practice.",
+    "consent_active": "AI audio check enabled (audio is never stored or logged).",
+    "revoke_consent": "Revoke AI Audio Consent",
+    "consent_title": "Allow AI Pronunciation Check?",
+    "consent_body": "When you tap the mic, Koe Lab sends your short (<=10s) audio clip with language=ja to Groq Whisper to estimate mora accuracy. Kando never stores or logs your audio, and you can revoke consent anytime.",
+    "browser_only": "Use Browser-Only Mode",
+    "allow_ai_audio": "Allow AI Audio Check",
+    "no_ja_voice": "No Japanese voice is installed in your browser/device settings. Install a Japanese TTS voice or use AI voice check.",
+    "quota_fallback": "Daily AI quota reached — using offline mora analyzer.",
+    "ai_fallback": "AI speech check unavailable — using offline mora analyzer.",
+    "slow_mo": "Slow-Mo",
+    "analyzing": "Analyzing your pronunciation...",
+    "browser_unsupported": "Live speech scoring works in modern browsers — use Slow-Mo Listen + Mark Practiced anytime",
+    "remove_tough_word": "Remove from My Tough Words",
+    "feedback_high": "Strong rhythm estimate! Listen once at 0.65x if you want to double-check vowel length.",
+    "feedback_mid": "Close attempt! Listen at 0.65x slow-mo once more and match each mora beat.",
+    "feedback_low": "Keep practicing! Tap any highlighted mora above and listen at 0.65x speed."
   }
 }

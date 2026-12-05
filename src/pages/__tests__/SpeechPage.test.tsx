@@ -67,7 +67,7 @@ describe('speechCorpus & SpeechPage', () => {
       </MemoryRouter>
     )
 
-    expect(screen.getByRole('heading', { level: 1, name: /Speech Lab/i })).toBeDefined()
+    expect(screen.getByRole('heading', { level: 1, name: /Koe Lab/i })).toBeDefined()
     expect(screen.getByText(/0 \/ 10 Done/i)).toBeDefined()
     expect(screen.getByText(/Today's N4 Random 10/i)).toBeDefined()
 

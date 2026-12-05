@@ -43,8 +43,11 @@ export default function PrivacyPage() {
               review history to sync across devices.
             </li>
             <li>
-              <strong className="text-foreground">Voice & Speech Features:</strong> Pronunciation practice uses your
-              browser&apos;s built-in Speech Recognition and Speech Synthesis APIs cleanly on your device when initiated.
+              <strong className="text-foreground">Koe Lab (声ラボ) Voice &amp; Speech Features:</strong> Pronunciation
+              coaching uses your browser&apos;s built-in Speech Synthesis for slow-mo playback and, only after your
+              explicit consent, sends a short (&le;10s) audio clip with <code className="text-xs">language=ja</code> to
+              our speech transcription provider (Groq Whisper) for deterministic mora feedback. Kando Japanese never
+              stores, logs, or retains your audio recordings, and you can revoke consent at any time inside Koe Lab.
             </li>
           </ul>
         </section>

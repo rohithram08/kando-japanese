@@ -99,6 +99,42 @@ function translateMysqlToSqlite(rawSql: string, rawParams: unknown[]): { sql: st
     };
   }
 
+  if (/INSERT INTO\s+`?user_koe_consents`?/i.test(sql) && /ON DUPLICATE KEY UPDATE/i.test(sql)) {
+    const isGrant = /VALUES\s*\(\?,\s*\?,\s*NULL/i.test(sql);
+    if (isGrant) {
+      const [userId, nowVal] = params;
+      return {
+        sql: `
+          INSERT INTO user_koe_consents (user_id, consented_at, revoked_at, updated_at)
+          VALUES (?, ?, NULL, ?)
+          ON CONFLICT(user_id) DO UPDATE SET consented_at = ?, revoked_at = NULL, updated_at = ?
+        `,
+        params: [userId, nowVal, nowVal, nowVal, nowVal],
+      };
+    }
+    const [userId, nowVal] = params;
+    return {
+      sql: `
+        INSERT INTO user_koe_consents (user_id, consented_at, revoked_at, updated_at)
+        VALUES (?, NULL, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET consented_at = NULL, revoked_at = ?, updated_at = ?
+      `,
+      params: [userId, nowVal, nowVal, nowVal, nowVal],
+    };
+  }
+
+  if (/INSERT INTO\s+`?koe_ai_quotas`?/i.test(sql) && /ON DUPLICATE KEY UPDATE/i.test(sql)) {
+    const [quotaKey, scope, dayKey, nowVal] = params;
+    return {
+      sql: `
+        INSERT INTO koe_ai_quotas (quota_key, scope, day_key, used_count, updated_at)
+        VALUES (?, ?, ?, 1, ?)
+        ON CONFLICT(quota_key) DO UPDATE SET used_count = koe_ai_quotas.used_count + 1, updated_at = ?
+      `,
+      params: [quotaKey, scope, dayKey, nowVal, nowVal],
+    };
+  }
+
   // Drizzle MySQL emits `VALUES (?, default, ?)` for columns with schema defaults; SQLite applies
   // schema DEFAULT automatically when the column is omitted from INSERT.
   if (/^INSERT\s+INTO\b/i.test(sql) && /\bdefault\b/i.test(sql)) {
@@ -499,6 +535,36 @@ export async function createTempTestEnv(): Promise<TempTestEnvironment> {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE (user_id, scenario_id)
     );
+
+    CREATE TABLE user_koe_consents (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      consented_at TEXT,
+      revoked_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE koe_ai_quotas (
+      quota_key TEXT PRIMARY KEY,
+      scope TEXT NOT NULL,
+      day_key TEXT NOT NULL,
+      used_count INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE user_koe_tough_words (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      word_key TEXT NOT NULL,
+      japanese TEXT NOT NULL,
+      reading TEXT NOT NULL,
+      romaji TEXT NOT NULL DEFAULT '',
+      meaning TEXT NOT NULL DEFAULT '',
+      last_score INTEGER NOT NULL DEFAULT 0,
+      attempts INTEGER NOT NULL DEFAULT 1,
+      mastered INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (user_id, word_key)
+    );
   `);
 
   let txQueue: Promise<void> = Promise.resolve();
@@ -567,6 +633,9 @@ export async function createTempTestEnv(): Promise<TempTestEnvironment> {
     db,
     resetData() {
       sqlite.exec(`
+        DELETE FROM user_koe_tough_words;
+        DELETE FROM koe_ai_quotas;
+        DELETE FROM user_koe_consents;
         DELETE FROM user_listening_progress;
         DELETE FROM user_study_sessions;
         DELETE FROM user_alerts;

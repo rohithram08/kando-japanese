@@ -257,13 +257,13 @@ export const SECTIONS = [
   },
   {
     id: 'speech',
-    label: 'Speech Practice',
-    shortLabel: 'Speech',
-    path: '/speech',
+    label: 'Koe Lab (声ラボ)',
+    shortLabel: 'Koe Lab',
+    path: '/koe-lab',
     icon: Mic,
     tint: 'amber',
     group: 'practice',
-    description: 'Pronunciation practice out loud',
+    description: 'AI pronunciation & mora coaching studio',
   },
   {
     id: 'my_profile',

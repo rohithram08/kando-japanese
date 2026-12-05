@@ -78,6 +78,12 @@ const envSchema = z.object({
   // XP & Progress Integrity (Checkpoint B3)
   DAILY_XP_CAP: z.coerce.number().int().min(1).max(10000).default(500),
   PROGRESS_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).max(5000).default(60),
+
+  // Koe Lab AI Pronunciation Studio (Checkpoint G1)
+  KOE_AI_ENABLED: z.string().transform(v => v !== 'false').default('true'),
+  KOE_AI_USER_DAILY_CAP: z.coerce.number().int().min(1).max(1000).default(40),
+  KOE_AI_GLOBAL_DAILY_CAP: z.coerce.number().int().min(1).max(100000).default(2000),
+  KOE_TOUGH_WORD_THRESHOLD: z.coerce.number().int().min(1).max(100).default(75),
 });
 
 const parsed = envSchema.safeParse(process.env);
