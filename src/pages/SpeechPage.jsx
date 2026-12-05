@@ -365,8 +365,19 @@ export default function SpeechPage() {
     }
 
     recognitionRef.current = recognition
-    recognition.start()
+    try {
+      recognition.start()
+    } catch {
+      setIsListening(false)
+      playError()
+    }
   }
+
+  useEffect(() => {
+    return () => {
+      try { recognitionRef.current?.abort() } catch {}
+    }
+  }, [])
 
   const stopListening = () => {
     recognitionRef.current?.stop()

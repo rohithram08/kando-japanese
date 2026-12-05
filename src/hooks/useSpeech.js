@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import toast from 'react-hot-toast'
+import { classifyMicError } from '../utils/audioMic'
 
 export function useSpeech({ onResult, onError, lang = 'ja-JP' }) {
   const [isListening, setIsListening] = useState(false)
@@ -52,19 +53,10 @@ export function useSpeech({ onResult, onError, lang = 'ja-JP' }) {
     }
 
     recognition.onerror = (event) => {
-      console.error('Speech error:', event.error)
       setIsListening(false)
       setInterimTranscript('')
-
-      const errorMessages = {
-        'no-speech': 'No speech detected. Please try again.',
-        'audio-capture': 'Microphone not found.',
-        'not-allowed': 'Microphone permission denied.',
-        'network': 'Network error. Check your connection.',
-      }
-
-      const message = errorMessages[event.error] || `Speech error: ${event.error}`
-      toast.error(message)
+      const classified = classifyMicError(event.error)
+      toast.error(classified.fallback)
       onError?.(event.error)
     }
 

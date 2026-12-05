@@ -462,6 +462,16 @@
     "daily_goal_bonus": "每日目标已完成！奖励 +50 Wave XP！🎯"
   },
   "audio": {
+    "err_not_allowed": "Microphone permission was denied. Allow access in browser settings or switch to text-only mode.",
+    "err_not_found": "No microphone was found. Connect a microphone or switch to text-only mode.",
+    "err_in_use": "Microphone is in use by another app (such as Zoom, Meet, or Teams). Close the other call or use text-only mode.",
+    "err_overconstrained": "Microphone does not support the requested audio settings. Try another mic or use text-only mode.",
+    "err_device_unplugged": "Microphone was disconnected or changed. Reconnect your mic and tap Retry.",
+    "err_unsupported": "Voice input is not supported in this browser. Please use text-only mode.",
+    "err_network": "Speech service network error. Check your connection or type instead.",
+    "err_unknown": "Could not start microphone. Please retry or use text-only mode.",
+    "retry": "Retry mic",
+    "use_text_only": "Type instead",
     "not_supported": "当前浏览器不支持语音合成",
     "voice_unavailable": "此设备上无可用的日语语音",
     "playback_failed": "音频播放失败",

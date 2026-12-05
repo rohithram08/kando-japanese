@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { classifyMicError } from '../utils/audioMic';
 
 // Web Speech API interfaces
 interface SpeechRecognitionEvent extends Event {
@@ -87,7 +88,7 @@ export function useSpeechToText(defaultLang = 'en-US') {
 
       recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
         if (event.error !== 'no-speech') {
-          setError(event.error);
+          setError(classifyMicError(event.error).fallback);
         }
         setIsListening(false);
       };

@@ -141,7 +141,8 @@ const ChatDojo = () => {
 
   const toggleListening = useCallback(() => {
     if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
-      alert('Speech recognition is not supported in your browser.')
+      toast.error(t('audio.err_unsupported', 'Voice input is not supported in this browser. Please use text-only mode.'))
+      inputRef.current?.focus()
       return
     }
     if (isListening) { recognitionRef.current?.stop(); setIsListening(false); return }
@@ -151,12 +152,33 @@ const ChatDojo = () => {
     recognition.interimResults = false
     recognition.maxAlternatives = 1
     recognition.onresult = (e) => { setInput(prev => prev + e.results[0][0].transcript); setIsListening(false) }
-    recognition.onerror = () => setIsListening(false)
+    recognition.onerror = (e) => {
+      setIsListening(false)
+      if (e?.error && e.error !== 'no-speech') {
+        const msg = e.error === 'not-allowed'
+          ? t('audio.err_not_allowed', 'Microphone permission was denied. Allow access in browser settings or switch to text-only mode.')
+          : t('audio.err_unknown', 'Could not start microphone. Please retry or use text-only mode.')
+        toast.error(msg)
+      }
+      inputRef.current?.focus()
+    }
     recognition.onend   = () => setIsListening(false)
     recognitionRef.current = recognition
-    recognition.start()
-    setIsListening(true)
-  }, [isListening])
+    try {
+      recognition.start()
+      setIsListening(true)
+    } catch {
+      setIsListening(false)
+      toast.error(t('audio.err_in_use', 'Microphone is in use by another app (such as Zoom, Meet, or Teams). Close the other call or use text-only mode.'))
+      inputRef.current?.focus()
+    }
+  }, [isListening, t])
+
+  useEffect(() => {
+    return () => {
+      try { recognitionRef.current?.abort() } catch {}
+    }
+  }, [])
 
   const speak = useCallback((text) => {
     if (!('speechSynthesis' in window)) return
