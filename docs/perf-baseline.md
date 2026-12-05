@@ -19,4 +19,5 @@ Measured on `feature/checkpoint-b2` before removing `stories.json` duplication o
 - **Moved to versioned static CDN (`public/data/reading/v1/n{1..5}_stories.json`)** with `Cache-Control: public, max-age=31536000, immutable` in `vercel.json` and lazy-loaded per JLPT level via `src/data/reading/loader.ts`.
 - **Total `dist/assets/`**: `85` files, `14,189,576` raw bytes (`13.53 MiB`), `3,396,056` gzip bytes (`3.24 MiB`) (**-3.89 MB raw**).
 - **Main `index-*.js` chunk**: `3,017,975` raw bytes (`2.88 MiB`), **`742,349` gzip bytes (`724.9 KiB`)** — down from `6,906,659` raw / `955,022` gzip (**-56.3% raw**, well under the `1.5 MB` gzip target).
+- **Access Control Note**: Static level JSON files under `public/data/reading/v1/` are public CDN assets for bundle-size reduction and **are not access control**; level-unlock authorization is enforced server-side (`assertContentUnlocked` in backend progress/reading routes).
 

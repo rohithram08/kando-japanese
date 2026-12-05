@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readingRouter } from '../reading.js';
 
 // Mock DB
@@ -36,6 +36,8 @@ vi.mock('../../services/streakService.js', async () => {
 
 import { db } from '../../db/index.js';
 import { recordActivity } from '../../services/streakService.js';
+import { setXpIntegrityStoreForTesting } from '../../services/xpIntegrityService.js';
+import { createInMemoryXpIntegrityStore } from '../../services/__tests__/xpIntegrityTestDouble.js';
 
 function getRouteHandler(path: string, method: string) {
   const layer = (readingRouter as any).stack.find(
@@ -49,9 +51,14 @@ function getRouteHandler(path: string, method: string) {
 describe('Reading Progress Routes — Backend API', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setXpIntegrityStoreForTesting(createInMemoryXpIntegrityStore());
     (db.query.userReadingProgress.findFirst as any).mockReset();
     (db.query.users.findFirst as any).mockReset();
     (recordActivity as any).mockResolvedValue({ currentStreak: 3, isFirstActivityToday: true });
+  });
+
+  afterEach(() => {
+    setXpIntegrityStoreForTesting(null);
   });
 
   describe('GET /progress', () => {

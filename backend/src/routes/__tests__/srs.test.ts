@@ -1,4 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { setXpIntegrityStoreForTesting } from '../../services/xpIntegrityService.js';
+import { createInMemoryXpIntegrityStore } from '../../services/__tests__/xpIntegrityTestDouble.js';
 import { srsRouter } from '../srs.js';
 import { db } from '../../db/index.js';
 
@@ -53,8 +55,16 @@ function getRouteHandler(path: string, method: string) {
 }
 
 describe('SRS Routes — Backend API', () => {
+  let xpStore: ReturnType<typeof createInMemoryXpIntegrityStore>;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    xpStore = createInMemoryXpIntegrityStore();
+    setXpIntegrityStoreForTesting(xpStore);
+  });
+
+  afterEach(() => {
+    setXpIntegrityStoreForTesting(null);
   });
 
   describe('GET /due', () => {
@@ -318,6 +328,7 @@ describe('SRS Routes — Backend API', () => {
     it('protects against duplicate same-day reviews by returning xpGained: 0', async () => {
       const handler = getRouteHandler('/cards/:id/review', 'put');
       const todayStr = new Date().toISOString().split('T')[0];
+      xpStore.seedClaim(`srs:user-123:card-1:${todayStr}`);
       const req: any = {
         user: { userId: 'user-123' },
         params: { id: 'card-1' },

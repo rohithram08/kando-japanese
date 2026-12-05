@@ -263,7 +263,6 @@ srsRouter.put('/cards/:id/review', requireAuth, progressUserLimiter, validate(re
       source: 'srs_review',
       rawXp: XP_REWARDS.SRS_CARD_CORRECT,
       dayKey: todayStr,
-      fallbackAlreadyClaimed: isAlreadyReviewedToday,
     });
     const xpGained = xpClaim.awardedXp;
 

@@ -172,4 +172,58 @@ describe('Checkpoint C: Paginated Inbox & Query Count Verification', () => {
 
     prepareSpy.mockRestore();
   });
+
+  it('paginates deterministically without skipping or duplicating rows that share an identical createdAt timestamp', async () => {
+    const sender = new TestClient();
+    await sender.req('GET', '/api/auth/csrf');
+    await sender.req('POST', '/api/auth/register', {
+      email: 'sender-tie@kandojapanese.cyou',
+      password: 'StrongPassword123!',
+      username: 'SenderTie',
+    });
+    const senderRow = await tempEnv.db.query.users.findFirst({
+      where: eq(schema.users.email, 'sender-tie@kandojapanese.cyou'),
+    });
+
+    const recipient = new TestClient();
+    await recipient.req('GET', '/api/auth/csrf');
+    await recipient.req('POST', '/api/auth/register', {
+      email: 'recipient-tie@kandojapanese.cyou',
+      password: 'StrongPassword123!',
+      username: 'RecipientTie',
+    });
+    const recipientRow = await tempEnv.db.query.users.findFirst({
+      where: eq(schema.users.email, 'recipient-tie@kandojapanese.cyou'),
+    });
+
+    const sharedTs = new Date(Date.UTC(2026, 11, 5, 12, 0, 0));
+    const seededIds = ['alert-a', 'alert-b', 'alert-c', 'alert-d', 'alert-e'];
+    for (const id of seededIds) {
+      await tempEnv.db.insert(schema.userAlerts).values({
+        id,
+        recipientId: recipientRow!.id,
+        senderId: senderRow!.id,
+        alertType: 'cheer',
+        createdAt: sharedTs,
+      });
+    }
+
+    const seenIds: string[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 3; page++) {
+      const url = cursor
+        ? `/api/users/alerts/inbox?limit=2&before=${encodeURIComponent(cursor)}`
+        : '/api/users/alerts/inbox?limit=2';
+      const res = await recipient.req('GET', url);
+      expect(res.status).toBe(200);
+      for (const a of res.data.alerts) {
+        seenIds.push(a.id);
+      }
+      cursor = res.data.nextCursor;
+    }
+
+    expect(cursor).toBeNull();
+    expect(seenIds).toEqual(['alert-e', 'alert-d', 'alert-c', 'alert-b', 'alert-a']);
+    expect(new Set(seenIds).size).toBe(5);
+  });
 });

@@ -255,7 +255,10 @@
     "all_unlocked": "All",
     "story_locked": "Not unlocked yet",
     "story_locked_desc": "This story is above your current level. Keep studying and it will open up.",
-    "jlpt_levels": "JLPT நிலைகள்"
+    "jlpt_levels": "JLPT நிலைகள்",
+    "load_error_title": "Could not load reading stories",
+    "load_error_hint": "Please check your connection and try again.",
+    "retry": "Retry"
   },
   "kana": {
     "title": "கானா ஸ்டுடியோ",
@@ -459,7 +462,8 @@
     "account_deleted": "உங்கள் தரவு நீக்கப்பட்டது",
     "account_delete_failed": "கணக்குத் தரவை நீக்க முடியவில்லை",
     "settings_reset": "அமைப்புகள் இயல்புநிலைக்கு மாற்றப்பட்டன",
-    "daily_goal_bonus": "தினசரி இலக்குகள் முடிந்தன! போனஸ் +50 Wave XP! 🎯"
+    "daily_goal_bonus": "தினசரி இலக்குகள் முடிந்தன! போனஸ் +50 Wave XP! 🎯",
+    "photo_upload_unavailable": "Photo uploads are not available on this deployment yet. Please choose a preset or custom cartoon avatar."
   },
   "audio": {
     "err_not_allowed": "Microphone permission was denied. Allow access in browser settings or switch to text-only mode.",
@@ -800,6 +804,10 @@
   },
   "alerts": {
     "sent_note": "{name} sent you a note",
-    "view_profile": "View profile"
+    "view_profile": "View profile",
+    "type_study": "Let's start studying! 📚",
+    "type_streak": "Keep your streak alive today! 🔥",
+    "type_cheer": "Ganbatte! You can do it! 🌸",
+    "type_league": "Great job in the league! Keep climbing! 🏆"
   }
 }

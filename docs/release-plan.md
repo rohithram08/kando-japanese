@@ -9,6 +9,7 @@ Merge strictly in stacked order after staging verification passes:
 5. `feature/checkpoint-c` (`C` — `docs/perf-audit.md`, `0017` inbox index, paginated inbox, `useAlertInbox` dedupe/backoff, `useLeague` 120s visible-only poll, `refreshProfile` dedupe)
 6. `feature/checkpoint-d` (`D` — hardened mic error classification, track/`AudioContext` release on unmount, text-only fallback, `docs/audio-test-matrix.md`)
 7. `feature/checkpoint-e` (`E` — release plan, full CI with MySQL 8 + frontend + gitleaks, updated security ops)
+8. `feature/checkpoint-f-hardening` (`F` — B3/streak/XP-cap concurrency hardening, injected test seam, `(created_at, id)` inbox cursor, C/B2 UI & tree-shaking follow-ups, expanded `mysqlReal.test.ts`)
 
 ---
 

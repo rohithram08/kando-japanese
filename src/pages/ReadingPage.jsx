@@ -32,7 +32,7 @@ export default function ReadingPage() {
   const { studyLevel, unlocked, isUnlocked } = useStudyLevel();
 
   // Only stories the user has unlocked are ever listed or counted, lazy-loaded per level.
-  const { stories: availableStories, loading: storiesLoading } = useReadingStories(unlocked);
+  const { stories: availableStories, loading: storiesLoading, error: storiesError, retry: retryStories } = useReadingStories(unlocked);
   const [resolvedStory, setResolvedStory] = useState(null);
   const [resolvingStory, setResolvingStory] = useState(false);
 
@@ -289,7 +289,20 @@ export default function ReadingPage() {
       </div>
 
       {/* ── Stories Grid ── */}
-      {paginatedStories.length === 0 ? (
+      {storiesError && paginatedStories.length === 0 ? (
+        <div role="alert" className="text-center py-16 px-4 border border-dashed border-red-200 dark:border-red-900/50 rounded-2xl">
+          <BookOpen className="w-10 h-10 mx-auto text-red-400 mb-2 opacity-70" />
+          <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">{t('reading.load_error_title', 'Could not load reading stories')}</p>
+          <p className="text-xs text-gray-500 mt-1">{t('reading.load_error_hint', 'Please check your connection and try again.')}</p>
+          <button
+            type="button"
+            onClick={retryStories}
+            className="mt-4 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-colors"
+          >
+            {t('reading.retry', 'Retry')}
+          </button>
+        </div>
+      ) : paginatedStories.length === 0 ? (
         <div className="text-center py-16 px-4 border border-dashed border-gray-200 dark:border-gray-800 rounded-2xl">
           <BookOpen className="w-10 h-10 mx-auto text-gray-400 mb-2 opacity-50" />
           <p className="text-sm font-semibold text-gray-700 dark:text-gray-300">{t('reading.no_match_title', 'No stories match your filter')}</p>

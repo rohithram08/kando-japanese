@@ -490,14 +490,23 @@ export async function recordActivity(
   const effectiveTz = resolveTimezone(options?.timezone, user?.timezone);
   const targetDate = localDateStr || getLocalDateString(new Date(), effectiveTz);
 
+  const lessonsIncrement = options?.isLesson ? 1 : 0;
+  const minutesIncrement = options?.minutesStudied || 0;
+  const xpIncrement = options?.xp || 0;
+
+  // Never create an empty/zero-activity streak row (which would otherwise count as a frozen day).
+  if (lessonsIncrement === 0 && minutesIncrement <= 0 && xpIncrement <= 0) {
+    const streakResult = await calculateStreak(userId, effectiveTz);
+    return {
+      ...streakResult,
+      isFirstActivityToday: false,
+    };
+  }
+
   const existingToday = await db.query.userStreaks.findFirst({
     where: and(eq(userStreaks.userId, userId), eq(userStreaks.date, targetDate)),
   });
   const isFirstActivityToday = !existingToday;
-
-  const lessonsIncrement = options?.isLesson ? 1 : 0;
-  const minutesIncrement = options?.minutesStudied || 0;
-  const xpIncrement = options?.xp || 0;
 
   await db.insert(userStreaks)
     .values({

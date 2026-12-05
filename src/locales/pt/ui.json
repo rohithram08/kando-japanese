@@ -255,7 +255,10 @@
     "audio_browser_tts": "Síntese de voz do navegador (ja-JP)",
     "audio_no_voice": "Sem voz ja-JP",
     "audio_no_voice_detail": "A voz japonesa de síntese não está instalada no sistema/navegador; usando o sintetizador padrão",
-    "jlpt_levels": "Níveis JLPT"
+    "jlpt_levels": "Níveis JLPT",
+    "load_error_title": "Could not load reading stories",
+    "load_error_hint": "Please check your connection and try again.",
+    "retry": "Retry"
   },
   "kana": {
     "title": "Estúdio Kana",
@@ -459,7 +462,8 @@
     "account_deleted": "Seus dados foram excluídos",
     "account_delete_failed": "Falha ao excluir dados da conta",
     "settings_reset": "Configurações restauradas para os padrões",
-    "daily_goal_bonus": "Metas diárias concluídas! Bônus de +50 Wave XP! 🎯"
+    "daily_goal_bonus": "Metas diárias concluídas! Bônus de +50 Wave XP! 🎯",
+    "photo_upload_unavailable": "Photo uploads are not available on this deployment yet. Please choose a preset or custom cartoon avatar."
   },
   "audio": {
     "err_not_allowed": "Microphone permission was denied. Allow access in browser settings or switch to text-only mode.",
@@ -800,6 +804,10 @@
   },
   "alerts": {
     "sent_note": "{name} sent you a note",
-    "view_profile": "View profile"
+    "view_profile": "View profile",
+    "type_study": "Let's start studying! 📚",
+    "type_streak": "Keep your streak alive today! 🔥",
+    "type_cheer": "Ganbatte! You can do it! 🌸",
+    "type_league": "Great job in the league! Keep climbing! 🏆"
   }
 }

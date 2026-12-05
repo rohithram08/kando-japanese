@@ -15,10 +15,10 @@
 
 ---
 
-## 2. Repeatable Before/After Measurements
-Verified by `src/hooks/__tests__/checkpointC.perf.test.ts` and `backend/src/routes/__tests__/checkpointC.test.ts`:
+## 2. Repeatable Before/After Measurements (Simulated-Timer Measurements)
+> **Note**: The `requests/min` and request-count numbers below are **simulated-timer measurements** from unit tests (`src/hooks/__tests__/checkpointC.perf.test.ts` using Vitest fake timers and `backend/src/routes/__tests__/checkpointC.test.ts` using SQLite), not real browser or production traffic data.
 
-| Scenario (Simulated 60s Window) | Before | After Checkpoint C |
+| Scenario (Simulated 60s Window — Fake Timers) | Before | After Checkpoint C |
 | --- | --- | --- |
 | `useAlertInbox`: initial mount + 5 focus & 5 visibility switches in 60s | **12 requests/min** (1 initial + 10 focus/vis + 1 interval) | **2 requests/min** (1 initial + 0 throttled focus/vis + 1 timer; **-83.3%**) |
 | `useAlertInbox` on server error (`500`/`429`) over 3 minutes | **3 requests** (flat `60s` retry) | **Exponential backoff** (`60s -> 120s -> 240s -> 300s` cap) |

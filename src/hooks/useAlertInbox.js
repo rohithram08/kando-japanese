@@ -54,7 +54,7 @@ export function useAlertInbox() {
               time: a.createdAt,
               greeting: t('alerts.sent_note', { name: a.sender.name }, `${a.sender.name} sent you a note`),
               title: `${a.icon} ${a.sender.name}`,
-              text: a.text,
+              text: t(`alerts.type_${a.type}`, a.text),
               link: `/profile/${a.sender.id}`,
               primaryAction: {
                 label: t('alerts.view_profile', 'View profile'),

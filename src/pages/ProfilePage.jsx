@@ -435,7 +435,13 @@ export default function ProfilePage() {
       if (refreshProfile) refreshProfile()
       toast.success(t('toast.photo_updated', 'Profile photo updated! 📸'))
     } catch (err) {
-      console.error(err); toast.error(t('toast.photo_upload_failed', 'Failed to upload photo')); setPreviewUrl(null)
+      console.error(err);
+      if (err?.status === 501 || err?.code === 'UPLOAD_UNAVAILABLE') {
+        toast.error(t('toast.photo_upload_unavailable', 'Photo uploads are not available on this deployment yet. Please choose a preset or custom cartoon avatar.'));
+      } else {
+        toast.error(t('toast.photo_upload_failed', 'Failed to upload photo'));
+      }
+      setPreviewUrl(null);
     } finally { setUploadLoading(false) }
   }
 

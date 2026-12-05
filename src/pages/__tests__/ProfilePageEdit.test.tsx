@@ -24,6 +24,8 @@ vi.mock('../../api/progress', () => ({
   getStreakHistory: vi.fn().mockResolvedValue([]),
 }))
 
+import { toast } from 'react-hot-toast'
+import { uploadAvatar } from '../../api/upload'
 import ProfilePage from '../ProfilePage'
 import { useAuthStore } from '../../store/authStore'
 import { useProgressStore } from '../../store/progressStore'
@@ -128,5 +130,34 @@ describe('ProfilePage — Direct In-Place Profile Customization', () => {
         })
       )
     })
+  })
+
+  it('shows a translated unavailable notice when avatar upload returns 501 UPLOAD_UNAVAILABLE', async () => {
+    const toastSpy = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-id' as any)
+    ;(uploadAvatar as any).mockRejectedValueOnce(
+      Object.assign(new Error('Photo uploads are not available on this deployment yet.'), {
+        status: 501,
+        code: 'UPLOAD_UNAVAILABLE',
+      })
+    )
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/profile?edit=true']}>
+        <ProfilePage />
+      </MemoryRouter>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Change Avatar/i }))
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+    expect(fileInput).toBeTruthy()
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'avatar.png', { type: 'image/png' })
+    fireEvent.change(fileInput, { target: { files: [file] } })
+
+    await waitFor(() => {
+      expect(toastSpy).toHaveBeenCalledWith(
+        'Photo uploads are not available on this deployment yet. Please choose a preset or custom cartoon avatar.'
+      )
+    })
+    toastSpy.mockRestore()
   })
 })

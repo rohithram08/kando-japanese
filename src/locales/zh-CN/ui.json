@@ -255,7 +255,10 @@
     "audio_browser_tts": "浏览器语音合成 (ja-JP)",
     "audio_no_voice": "没有 ja-JP 语音",
     "audio_no_voice_detail": "系统/浏览器未安装日语语音合成；正在使用默认合成器",
-    "jlpt_levels": "JLPT 级别"
+    "jlpt_levels": "JLPT 级别",
+    "load_error_title": "Could not load reading stories",
+    "load_error_hint": "Please check your connection and try again.",
+    "retry": "Retry"
   },
   "kana": {
     "title": "假名工坊",
@@ -459,7 +462,8 @@
     "account_deleted": "您的数据已删除",
     "account_delete_failed": "删除账户数据失败",
     "settings_reset": "设置已恢复为默认值",
-    "daily_goal_bonus": "每日目标已完成！奖励 +50 Wave XP！🎯"
+    "daily_goal_bonus": "每日目标已完成！奖励 +50 Wave XP！🎯",
+    "photo_upload_unavailable": "Photo uploads are not available on this deployment yet. Please choose a preset or custom cartoon avatar."
   },
   "audio": {
     "err_not_allowed": "Microphone permission was denied. Allow access in browser settings or switch to text-only mode.",
@@ -800,6 +804,10 @@
   },
   "alerts": {
     "sent_note": "{name} sent you a note",
-    "view_profile": "View profile"
+    "view_profile": "View profile",
+    "type_study": "Let's start studying! 📚",
+    "type_streak": "Keep your streak alive today! 🔥",
+    "type_cheer": "Ganbatte! You can do it! 🌸",
+    "type_league": "Great job in the league! Keep climbing! 🏆"
   }
 }

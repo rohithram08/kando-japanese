@@ -1,4 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { setXpIntegrityStoreForTesting } from '../../services/xpIntegrityService.js';
+import { createInMemoryXpIntegrityStore } from '../../services/__tests__/xpIntegrityTestDouble.js';
 import { recordXpEvent } from '../../services/xpLedger.js';
 import { progressRouter } from '../progress.js';
 import { db } from '../../db/index.js';
@@ -83,10 +85,18 @@ describe('Progress Routes — Kanji & Vocabulary Progress (F6)', () => {
     return layer.route.stack[1].handle;
   };
 
+  let xpStore: ReturnType<typeof createInMemoryXpIntegrityStore>;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    xpStore = createInMemoryXpIntegrityStore();
+    setXpIntegrityStoreForTesting(xpStore);
     (db.query.userBadges.findMany as any).mockResolvedValue([]);
     (db.query.userStreaks.findMany as any).mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    setXpIntegrityStoreForTesting(null);
   });
 
   describe('GET /kanji', () => {
@@ -171,6 +181,7 @@ describe('Progress Routes — Kanji & Vocabulary Progress (F6)', () => {
       };
 
       // Already in DB with recognitionLevel 1
+      xpStore.seedClaim('kanji:user-123:k1');
       (db.query.userKanjiProgress.findFirst as any).mockResolvedValueOnce({
         userId: 'user-123',
         kanjiId: 'k1',
@@ -292,6 +303,7 @@ describe('Progress Routes — Kanji & Vocabulary Progress (F6)', () => {
       };
 
       // Already in DB
+      xpStore.seedClaim('vocab:user-123:v1');
       (db.query.userVocabularyProgress.findFirst as any).mockResolvedValueOnce({
         userId: 'user-123',
         vocabularyId: 'v1',
@@ -394,6 +406,7 @@ describe('Progress Routes — Kanji & Vocabulary Progress (F6)', () => {
       };
 
       // Already completed
+      xpStore.seedClaim('lesson:user-123:n5l001');
       (db.query.userLessonProgress.findFirst as any).mockResolvedValueOnce({
         userId: 'user-123',
         lessonId: 'n5l001',
@@ -479,6 +492,7 @@ describe('Progress Routes — Kanji & Vocabulary Progress (F6)', () => {
       };
 
       // Already has a passing score of 80
+      xpStore.seedClaim('quiz:user-123:n5l001');
       (db.query.userLessonProgress.findFirst as any).mockResolvedValueOnce({
         userId: 'user-123',
         lessonId: 'n5l001',
@@ -678,6 +692,7 @@ describe('Progress Routes — Kanji & Vocabulary Progress (F6)', () => {
       };
 
       // Already studied
+      xpStore.seedClaim('grammar:user-123:n5_g001');
       (db.query.userGrammarProgress.findFirst as any).mockResolvedValueOnce({
         userId: 'user-123',
         grammarId: 'n5_g001',

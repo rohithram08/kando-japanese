@@ -122,8 +122,7 @@ const getProgressSummary = async (req: any, res: any, next: any) => {
 
     if (!user) throw new AppError(404, 'User not found');
 
-    const tz = resolveTimezone(req.headers?.['x-timezone'] as string, user.timezone || undefined);
-    const today = getLocalDateString(new Date(), tz);
+    const { dayKey: today, timezone: tz } = await getUserDbDayKey(userId);
     const streakResult = await calculateStreak(userId, tz);
 
     // Query aggregated counts
@@ -288,8 +287,6 @@ const handleLessonProgress = async (req: any, res: any, next: any) => {
       ),
     });
 
-    // Server-enforced flat lesson XP (ignores client score); idempotent once per (userId, lessonId)
-    const alreadyCompletedMock = Boolean(existing && existing.status === 'completed');
     const claim = status === 'completed'
       ? await claimIdempotentXp({
           userId,
@@ -297,7 +294,6 @@ const handleLessonProgress = async (req: any, res: any, next: any) => {
           source: 'lesson',
           rawXp: XP_REWARDS.LESSON_GOOD,
           dayKey: todayStr,
-          fallbackAlreadyClaimed: alreadyCompletedMock,
         })
       : { awardedXp: 0, duplicate: true, capped: false };
     const xpGained = claim.awardedXp;
@@ -504,14 +500,12 @@ progressRouter.post('/kanji', requireAuth, validate(kanjiProgressSchema), async 
       where: and(eq(userKanjiProgress.userId, userId), eq(userKanjiProgress.kanjiId, kanjiId)),
     });
 
-    const isAlreadyLearnedMock = Boolean(existing && existing.recognitionLevel > 0);
     const claim = await claimIdempotentXp({
       userId,
       claimKey: `kanji:${userId}:${kanjiId}`,
       source: 'kanji',
       rawXp: XP_REWARDS.KANJI_LEARNED,
       dayKey: todayStr,
-      fallbackAlreadyClaimed: isAlreadyLearnedMock,
     });
     const xpGained = claim.awardedXp;
 
@@ -669,14 +663,12 @@ progressRouter.post('/vocabulary', requireAuth, validate(vocabularyProgressSchem
       where: and(eq(userVocabularyProgress.userId, userId), eq(userVocabularyProgress.vocabularyId, vocabularyId)),
     });
 
-    const isAlreadyVocabMock = Boolean(existing && existing.masteryLevel > 0);
     const claim = await claimIdempotentXp({
       userId,
       claimKey: `vocab:${userId}:${vocabularyId}`,
       source: 'vocabulary',
       rawXp: XP_REWARDS.VOCAB_LEARNED,
       dayKey: todayStr,
-      fallbackAlreadyClaimed: isAlreadyVocabMock,
     });
     const xpGained = claim.awardedXp;
 
@@ -844,7 +836,6 @@ progressRouter.post('/grammar', requireAuth, validate(grammarProgressSchema), as
     const isMasteredVal = mastered !== undefined ? mastered : (status === 'mastered' ? true : (existing ? Boolean(existing.mastered) : false));
     const effectiveStatus = isMasteredVal ? 'mastered' : status;
 
-    const isAlreadyGrammarMock = Boolean(existing && existing.status !== 'not_started');
     const claim = status !== 'not_started'
       ? await claimIdempotentXp({
           userId,
@@ -852,7 +843,6 @@ progressRouter.post('/grammar', requireAuth, validate(grammarProgressSchema), as
           source: 'grammar',
           rawXp: XP_REWARDS.GRAMMAR_LEARNED,
           dayKey: todayStr,
-          fallbackAlreadyClaimed: isAlreadyGrammarMock,
         })
       : { awardedXp: 0, duplicate: true, capped: false };
     const xpGained = claim.awardedXp;
@@ -996,24 +986,12 @@ const handleXPIncrement = async (req: any, res: any, next: any) => {
         throw new AppError(400, 'quizId or lessonId is required for quiz_completed', 'QUIZ_ID_REQUIRED');
       }
 
-      let quizAlreadyClaimedMock = false;
-      if (typeof (db as any).execute !== 'function') {
-        const existingQuiz = await db.query.userLessonProgress.findFirst({
-          where: and(
-            eq(userLessonProgress.userId, userId),
-            eq(userLessonProgress.lessonId, targetQuizId),
-          ),
-        });
-        quizAlreadyClaimedMock = Boolean(existingQuiz && (existingQuiz.score ?? 0) >= 70);
-      }
-
       const claim = await claimIdempotentXp({
         userId,
         claimKey: `quiz:${userId}:${targetQuizId}`,
         source: 'quiz',
         rawXp: XP_REWARDS.QUIZ_GREAT,
         dayKey: todayStr,
-        fallbackAlreadyClaimed: quizAlreadyClaimedMock,
       });
       xpGained = claim.awardedXp;
 
@@ -1218,7 +1196,7 @@ progressRouter.post('/award-xp', requireAuth, validate(xpEventSchema), handleXPI
 progressRouter.get('/streak', requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.userId;
-    const tz = resolveTimezone(req.headers?.['x-timezone'] as string, undefined);
+    const { timezone: tz } = await getUserDbDayKey(userId);
     const streakResult = await calculateStreak(userId, tz);
     res.json({
       streak: streakResult.currentStreak,
@@ -1241,10 +1219,9 @@ progressRouter.get('/streak', requireAuth, async (req, res, next) => {
 progressRouter.post('/streak', requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.userId;
-    const tz = resolveTimezone(req.headers?.['x-timezone'] as string, undefined);
-    const todayStr = getLocalDateString(new Date(), tz);
-    await recordActivity(userId, todayStr, { timezone: tz });
-
+    const { timezone: tz } = await getUserDbDayKey(userId);
+    // Streaks are only counted from server-recorded learning activity; this endpoint
+    // syncs/returns the current calculated streak without fabricating an activity row.
     const streakResult = await calculateStreak(userId, tz);
     res.json({ streakDays: streakResult.currentStreak });
   } catch (err) {
@@ -1259,9 +1236,8 @@ progressRouter.post('/streak', requireAuth, async (req, res, next) => {
 progressRouter.post('/freeze', requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.userId;
-    const tz = resolveTimezone(req.headers?.['x-timezone'] as string, undefined);
-    const targetDate = req.body?.date || getLocalDateString(new Date(), tz);
-    const streakResult = await recordFreezeActivity(userId, targetDate, tz);
+    const { dayKey: todayStr, timezone: tz } = await getUserDbDayKey(userId);
+    const streakResult = await recordFreezeActivity(userId, todayStr, tz);
     res.json({
       success: true,
       streakDays: streakResult.currentStreak,
@@ -1281,7 +1257,7 @@ progressRouter.post('/freeze', requireAuth, async (req, res, next) => {
 progressRouter.get('/streaks', requireAuth, async (req, res, next) => {
   try {
     const userId = req.user!.userId;
-    const tz = resolveTimezone(req.headers?.['x-timezone'] as string, undefined);
+    const { timezone: tz } = await getUserDbDayKey(userId);
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
     const thirtyDaysAgoStr = getLocalDateString(thirtyDaysAgo, tz);

@@ -29,11 +29,8 @@ function translateMysqlToSqlite(rawSql: string, rawParams: unknown[]): { sql: st
   const params = rawParams.map(toSqliteValue);
   let sql = rawSql.trim();
 
-  if (/INSERT IGNORE INTO\s+`?xp_award_claims`?/i.test(sql)) {
-    return {
-      sql: sql.replace(/INSERT IGNORE INTO/i, 'INSERT OR IGNORE INTO'),
-      params,
-    };
+  if (/^SELECT\b/i.test(sql) && /\bFOR\s+UPDATE\s*$/i.test(sql)) {
+    sql = sql.replace(/\bFOR\s+UPDATE\s*$/i, '').trim();
   }
 
   // Handle atomic upsert used in authRateLimitService.ts cleanly via SQLite ON CONFLICT DO UPDATE
@@ -476,21 +473,77 @@ export async function createTempTestEnv(): Promise<TempTestEnvironment> {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE (user_id, card_type, card_ref_id)
     );
+
+    CREATE TABLE user_study_sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      activity_type TEXT NOT NULL,
+      level TEXT NOT NULL,
+      item_id TEXT NOT NULL,
+      duration_seconds INTEGER NOT NULL,
+      completed INTEGER NOT NULL DEFAULT 0,
+      score INTEGER,
+      metadata TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE user_listening_progress (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      scenario_id TEXT NOT NULL,
+      level TEXT NOT NULL,
+      listened_count INTEGER NOT NULL DEFAULT 1,
+      best_score INTEGER,
+      total_seconds INTEGER NOT NULL DEFAULT 0,
+      last_listened_at TEXT NOT NULL DEFAULT (datetime('now')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE (user_id, scenario_id)
+    );
   `);
+
+  let txQueue: Promise<void> = Promise.resolve();
+  let txRelease: (() => void) | null = null;
 
   const poolShim: any = {
     async query(queryOrSql: string | { sql: string; rowsAsArray?: boolean }, rawParams: unknown[] = []) {
       const sqlStr = typeof queryOrSql === 'string' ? queryOrSql : queryOrSql.sql;
+      const trimmed = sqlStr.trim();
+
+      if (/^(BEGIN|START\s+TRANSACTION)\b/i.test(trimmed)) {
+        const prev = txQueue;
+        let release!: () => void;
+        txQueue = new Promise<void>((res) => {
+          release = res;
+        });
+        await prev;
+        txRelease = release;
+        const stmt = sqlite.prepare('BEGIN');
+        stmt.run();
+        return [{ affectedRows: 0, insertId: 0 }, []];
+      }
+
+      if (/^(COMMIT|ROLLBACK)\b/i.test(trimmed)) {
+        try {
+          const stmt = sqlite.prepare(trimmed.toUpperCase().startsWith('COMMIT') ? 'COMMIT' : 'ROLLBACK');
+          stmt.run();
+          return [{ affectedRows: 0, insertId: 0 }, []];
+        } finally {
+          const rel = txRelease;
+          txRelease = null;
+          rel?.();
+        }
+      }
+
       const rowsAsArray = typeof queryOrSql === 'object' && Boolean(queryOrSql.rowsAsArray);
       const translated = translateMysqlToSqlite(sqlStr, rawParams);
       const stmt = sqlite.prepare(translated.sql);
 
       if (/^\s*SELECT/i.test(translated.sql)) {
-        const objects = stmt.all(...translated.params) as Array<Record<string, unknown>>;
-        if (!rowsAsArray) return [objects, []];
-        const cols = stmt.columns().map((c: any) => c.name);
-        const arrays = objects.map((row) => cols.map((col: string) => row[col]));
-        return [arrays, []];
+        if (!rowsAsArray) {
+          return [stmt.all(...translated.params), []];
+        }
+        stmt.setReturnArrays(true);
+        return [stmt.all(...translated.params), []];
       }
 
       const info = stmt.run(...translated.params);
@@ -514,6 +567,8 @@ export async function createTempTestEnv(): Promise<TempTestEnvironment> {
     db,
     resetData() {
       sqlite.exec(`
+        DELETE FROM user_listening_progress;
+        DELETE FROM user_study_sessions;
         DELETE FROM user_alerts;
         DELETE FROM user_reading_progress;
         DELETE FROM user_badges;

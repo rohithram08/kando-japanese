@@ -13,6 +13,7 @@ import { errorHandler } from '../../middleware/errorHandler.js';
 import { authRouter } from '../auth.js';
 import { progressRouter } from '../progress.js';
 import { srsRouter } from '../srs.js';
+import { claimIdempotentXp } from '../../services/xpIntegrityService.js';
 
 let tempEnv: TempTestEnvironment;
 const dbHolder: { current: any } = { current: null };
@@ -44,8 +45,8 @@ class TestClient {
     }
   }
 
-  async req(method: string, urlPath: string, body?: unknown) {
-    const headers: Record<string, string> = { origin: 'http://localhost:3000' };
+  async req(method: string, urlPath: string, body?: unknown, extraHeaders?: Record<string, string>) {
+    const headers: Record<string, string> = { origin: 'http://localhost:3000', ...extraHeaders };
     const cookieStr = Array.from(this.cookies.entries())
       .map(([k, v]) => `${k}=${v}`)
       .join('; ');
@@ -285,5 +286,103 @@ describe('Checkpoint B3: XP, League & Streak Integrity', () => {
     });
     expect(r5.status).toBe(429);
     expect(r5.data.error.code).toBe('PROGRESS_RATE_LIMITED');
+  });
+
+  it('surfaces non-duplicate database errors from claimIdempotentXp instead of swallowing them', async () => {
+    await expect(
+      claimIdempotentXp({
+        userId: 'non-existent-user-fk-violation',
+        claimKey: `fk-test:${Date.now()}`,
+        source: 'lesson',
+        rawXp: 8,
+        dayKey: '2026-12-05',
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('enforces DAILY_XP_CAP without overshoot under concurrent distinct claims', async () => {
+    env.DAILY_XP_CAP = 20;
+    const client = new TestClient();
+    await client.req('GET', '/api/auth/csrf');
+    await client.req('POST', '/api/auth/register', {
+      email: 'xp-concurrent-cap@kandojapanese.cyou',
+      password: 'StrongPassword123!',
+      username: 'XPConcurrentCap',
+    });
+    const userRow = await tempEnv.db.query.users.findFirst({
+      where: eq(schema.users.email, 'xp-concurrent-cap@kandojapanese.cyou'),
+    });
+    const userId = userRow!.id;
+
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        claimIdempotentXp({
+          userId,
+          claimKey: `concurrent-cap:${userId}:item-${i}`,
+          source: 'lesson',
+          rawXp: 8,
+          dayKey: '2026-12-05',
+        }),
+      ),
+    );
+    const totalAwarded = results.reduce((sum, r) => sum + r.awardedXp, 0);
+    expect(totalAwarded).toBe(20);
+  });
+
+  it('prevents streak, XP, and weekly league point inflation via forged POST /streak, x-timezone cycling, and study-session replays', async () => {
+    const client = new TestClient();
+    await client.req('GET', '/api/auth/csrf');
+    await client.req('POST', '/api/auth/register', {
+      email: 'tamper-guard@kandojapanese.cyou',
+      password: 'StrongPassword123!',
+      username: 'TamperGuard',
+    });
+    const userRow = await tempEnv.db.query.users.findFirst({
+      where: eq(schema.users.email, 'tamper-guard@kandojapanese.cyou'),
+    });
+    const userId = userRow!.id;
+
+    // 1. Forging POST /api/progress/streak with x-timezone cycling cannot create streak rows or inflate streakDays
+    for (const tz of ['Pacific/Kiritimati', 'Pacific/Honolulu', 'Asia/Tokyo', 'America/Los_Angeles']) {
+      const res = await client.req('POST', '/api/progress/streak', {}, { 'x-timezone': tz });
+      expect(res.status).toBe(200);
+      expect(res.data.streakDays).toBe(0);
+    }
+    const streakRowsAfterForge = await tempEnv.db.query.userStreaks.findMany({
+      where: eq(schema.userStreaks.userId, userId),
+    });
+    expect(streakRowsAfterForge).toHaveLength(0);
+
+    // 2. Replaying POST /api/progress/study-session 10 times for the same item awards XP only once
+    for (let i = 0; i < 10; i++) {
+      const ss = await client.req('POST', '/api/progress/study-session', {
+        activityType: 'listening',
+        level: 'N5',
+        itemId: 'listen_n5_01',
+        durationSeconds: 120,
+        completed: true,
+        score: 100,
+      });
+      expect(ss.status).toBe(200);
+      expect(ss.data.awardedXp).toBe(i === 0 ? 15 : 0);
+    }
+
+    // 3. Replaying POST /api/progress/lessons 10 times awards 8 XP once; league weekly XP matches 15 + 8 = 23
+    for (let i = 0; i < 10; i++) {
+      await client.req('POST', '/api/progress/lessons', {
+        lessonId: 'n5l001',
+        status: 'completed',
+        score: 100,
+        timeSpentSeconds: 60,
+      });
+    }
+
+    const updatedUser = await tempEnv.db.query.users.findFirst({ where: eq(schema.users.id, userId) });
+    expect(updatedUser?.xpPoints).toBe(23);
+    const xpEventRows = await tempEnv.db.query.xpEvents.findMany({
+      where: eq(schema.xpEvents.userId, userId),
+    });
+    const totalLeagueXp = xpEventRows.reduce((sum, r) => sum + Number(r.amount ?? 0), 0);
+    expect(totalLeagueXp).toBe(23);
   });
 });

@@ -6,7 +6,8 @@ import { requireAuth } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { db } from '../db/index.js';
 import { userReadingProgress, users } from '../db/schema.js';
-import { recordActivity, resolveTimezone, getLocalDateString } from '../services/streakService.js';
+import { recordActivity } from '../services/streakService.js';
+import { claimIdempotentXp, getUserDbDayKey } from '../services/xpIntegrityService.js';
 import { calculateStoryRewards, getJLPTLevel, getUserLevel } from '../services/progressCalculator.js';
 import { assertContentUnlocked } from '../services/levelService.js';
 import { recordXpEvent } from '../services/xpLedger.js';
@@ -96,8 +97,7 @@ readingRouter.post(
       const { storyId, lastSentenceIndex, status = 'in_progress', quizScore } = req.body;
       await assertContentUnlocked(userId, storyId);
       const now = new Date();
-      const tz = resolveTimezone(req.headers?.['x-timezone'] as string, undefined);
-      const todayStr = getLocalDateString(now, tz);
+      const { dayKey: todayStr, timezone: tz } = await getUserDbDayKey(userId, now);
 
       const existing = await db.query.userReadingProgress.findFirst({
         where: and(
@@ -163,14 +163,26 @@ readingRouter.post(
 
         if (firstCompletion) {
           const rewards = calculateStoryRewards(score);
-          storyXp = rewards.storyXp;
-          quizXp = rewards.quizXp;
-          await db
-            .update(users)
-            .set({ xpPoints: sql`${users.xpPoints} + ${rewards.total}` })
-            .where(eq(users.id, userId));
-          await recordXpEvent(userId, storyXp, 'reading', { refId: storyId });
-          await recordXpEvent(userId, quizXp, 'reading_quiz', { refId: storyId });
+          const totalRaw = rewards.total;
+          const claim = await claimIdempotentXp({
+            userId,
+            claimKey: `reading:${userId}:${storyId}`,
+            source: 'reading',
+            rawXp: totalRaw,
+            dayKey: todayStr,
+          });
+          const awardedTotal = claim.awardedXp;
+          if (awardedTotal > 0) {
+            // Preserve ratio between storyXp and quizXp while respecting daily cap
+            storyXp = Math.min(rewards.storyXp, awardedTotal);
+            quizXp = Math.max(0, awardedTotal - storyXp);
+            await db
+              .update(users)
+              .set({ xpPoints: sql`${users.xpPoints} + ${awardedTotal}` })
+              .where(eq(users.id, userId));
+            await recordXpEvent(userId, storyXp, 'reading', { refId: storyId });
+            await recordXpEvent(userId, quizXp, 'reading_quiz', { refId: storyId });
+          }
         }
 
         // 4) Jelly Streak for today — completion of the quiz is what counts.

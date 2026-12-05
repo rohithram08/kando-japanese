@@ -11,7 +11,7 @@ export function getReadingAssetUrl(level: JlptLevel): string {
 }
 
 async function fetchLevelFromStatic(level: JlptLevel): Promise<GradedStory[]> {
-  if (import.meta.env?.VITEST) {
+  if (import.meta.env.VITEST) {
     const fs = await import('node:fs/promises');
     const path = await import('node:path');
     const file = path.resolve(process.cwd(), 'public', 'data', 'reading', 'v1', `${level.toLowerCase()}_stories.json`);
@@ -70,7 +70,7 @@ export async function getStoryByIdAsync(storyId: string): Promise<GradedStory | 
 const syncCache = new Map<JlptLevel, GradedStory[]>();
 
 function readLevelsSyncForVitest(levels: JlptLevel[]): GradedStory[] {
-  if (!import.meta.env?.VITEST) return [];
+  if (!import.meta.env.VITEST) return [];
   // Dynamic require only in Vitest Node/jsdom environment; tree-shaken from Vite prod builds
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const fs = require('node:fs') as typeof import('node:fs');
@@ -95,31 +95,41 @@ export function useReadingStories(levels: string[]) {
   );
   const key = normalized.join(',');
   const [stories, setStories] = useState<GradedStory[]>(() =>
-    import.meta.env?.VITEST ? readLevelsSyncForVitest(normalized) : [],
+    import.meta.env.VITEST ? readLevelsSyncForVitest(normalized) : [],
   );
   const [loading, setLoading] = useState<boolean>(
-    import.meta.env?.VITEST ? false : normalized.length > 0,
+    import.meta.env.VITEST ? false : normalized.length > 0,
   );
+  const [error, setError] = useState<boolean>(false);
+  const [attempt, setAttempt] = useState<number>(0);
+
+  const retry = () => setAttempt((a) => a + 1);
 
   useEffect(() => {
     let active = true;
     if (normalized.length === 0) {
       setStories([]);
       setLoading(false);
+      setError(false);
       return;
     }
-    if (import.meta.env?.VITEST) {
+    if (import.meta.env.VITEST) {
       setStories(readLevelsSyncForVitest(normalized));
       setLoading(false);
+      setError(false);
       return;
     }
     setLoading(true);
+    setError(false);
     loadStoriesForLevels(normalized)
       .then((data) => {
         if (active) setStories(data);
       })
       .catch(() => {
-        if (active) setStories([]);
+        if (active) {
+          setStories([]);
+          setError(true);
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -127,7 +137,7 @@ export function useReadingStories(levels: string[]) {
     return () => {
       active = false;
     };
-  }, [key]);
+  }, [key, attempt]);
 
-  return { stories, loading };
+  return { stories, loading, error, retry };
 }

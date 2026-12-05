@@ -5,7 +5,10 @@ import mysql from 'mysql2/promise';
 import { drizzle } from 'drizzle-orm/mysql2';
 import { eq } from 'drizzle-orm';
 import * as schema from '../schema.js';
+import { env } from '../../config/env.js';
 import { isAccountLocked, recordFailedLogin } from '../../services/authRateLimitService.js';
+import { claimIdempotentXp } from '../../services/xpIntegrityService.js';
+import { submitPlacementAttempt } from '../../services/placementService.js';
 
 const MYSQL_HOST = process.env.TEST_MYSQL_HOST || '';
 const MYSQL_PORT = Number(process.env.TEST_MYSQL_PORT || 3307);
@@ -169,23 +172,129 @@ describe.skipIf(!runMysqlSuite)('Real MySQL 8 Migration 0014 & Atomic Upsert Con
     expect(attemptsLeft).toHaveLength(0);
   });
 
-  it('applies migration 0016 and enforces atomic INSERT IGNORE idempotency on xp_award_claims in MySQL 8', async () => {
-    await dbHolder.current.insert(schema.users).values({
-      id: 'u-b3-1',
-      email: 'b3-mysql@kandojapanese.cyou',
-      username: 'B3MySQL',
-      passwordHash: 'hash',
-    });
-    const [r1] = await pool.query(
-      `INSERT IGNORE INTO xp_award_claims (claim_key, user_id, source, xp_awarded, day_key) VALUES (?, ?, ?, ?, ?)`,
-      ['lesson:u-b3-1:n5-l1', 'u-b3-1', 'lesson', 25, '2026-12-04'],
-    );
-    const [r2] = await pool.query(
-      `INSERT IGNORE INTO xp_award_claims (claim_key, user_id, source, xp_awarded, day_key) VALUES (?, ?, ?, ?, ?)`,
-      ['lesson:u-b3-1:n5-l1', 'u-b3-1', 'lesson', 25, '2026-12-04'],
-    );
-    expect((r1 as any).affectedRows).toBe(1);
-    expect((r2 as any).affectedRows).toBe(0);
-    await dbHolder.current.delete(schema.users).where(eq(schema.users.id, 'u-b3-1'));
+  it('enforces duplicate-claim idempotency, surfaces non-duplicate errors, and prevents concurrent XP-claim cap overshoot in MySQL 8', async () => {
+    const prevCap = env.DAILY_XP_CAP;
+    env.DAILY_XP_CAP = 20;
+    try {
+      await dbHolder.current.insert(schema.users).values({
+        id: 'u-b3-1',
+        email: 'b3-mysql@kandojapanese.cyou',
+        username: 'B3MySQL',
+        passwordHash: 'hash',
+      });
+
+      const first = await claimIdempotentXp({
+        userId: 'u-b3-1',
+        claimKey: 'lesson:u-b3-1:n5l001',
+        source: 'lesson',
+        rawXp: 8,
+        dayKey: '2026-12-05',
+      });
+      const duplicate = await claimIdempotentXp({
+        userId: 'u-b3-1',
+        claimKey: 'lesson:u-b3-1:n5l001',
+        source: 'lesson',
+        rawXp: 8,
+        dayKey: '2026-12-05',
+      });
+      expect(first).toEqual({ awardedXp: 8, duplicate: false, capped: false });
+      expect(duplicate).toEqual({ awardedXp: 0, duplicate: true, capped: false });
+
+      // Non-duplicate FK error must surface (not be swallowed as duplicate)
+      await expect(
+        claimIdempotentXp({
+          userId: 'missing-user-fk-error',
+          claimKey: 'lesson:missing:n5l001',
+          source: 'lesson',
+          rawXp: 8,
+          dayKey: '2026-12-05',
+        }),
+      ).rejects.toThrow();
+
+      // Concurrent XP-claim race near DAILY_XP_CAP=20 (8 used + 4 concurrent * 8 raw = max 12 remaining -> total 20)
+      const raceResults = await Promise.all(
+        Array.from({ length: 4 }, (_, i) =>
+          claimIdempotentXp({
+            userId: 'u-b3-1',
+            claimKey: `race:u-b3-1:item-${i}`,
+            source: 'lesson',
+            rawXp: 8,
+            dayKey: '2026-12-05',
+          }),
+        ),
+      );
+      const raceSum = raceResults.reduce((sum, r) => sum + r.awardedXp, 0);
+      expect(raceSum).toBe(12);
+
+      await dbHolder.current.delete(schema.users).where(eq(schema.users.id, 'u-b3-1'));
+    } finally {
+      env.DAILY_XP_CAP = prevCap;
+    }
+  });
+
+  it('prevents concurrent placement double-submit using real mysql2 affectedRows in MySQL 8', async () => {
+    const prevMin = env.PLACEMENT_MIN_DURATION_SECONDS;
+    const prevEnabled = env.PLACEMENT_ENABLED;
+    env.PLACEMENT_MIN_DURATION_SECONDS = 0;
+    env.PLACEMENT_ENABLED = true;
+
+    try {
+      await dbHolder.current.insert(schema.users).values({
+        id: 'u-place-race',
+        email: 'place-race@kandojapanese.cyou',
+        username: 'PlaceRace',
+        passwordHash: 'hash',
+        studyLevel: 'N5',
+      });
+
+      const qIds: string[] = [];
+      const optOrders: number[][] = [];
+      for (let i = 0; i < 8; i++) {
+        const qId = `q-mysql-${i}`;
+        qIds.push(qId);
+        optOrders.push([0, 1, 2, 3]);
+        await dbHolder.current.insert(schema.placementQuestions).values({
+          id: qId,
+          targetLevel: 'N4',
+          category: 'grammar',
+          prompt: `Question ${i}`,
+          optionsJson: JSON.stringify(['A', 'B', 'C', 'D']),
+          correctOptionIndex: 0,
+          active: true,
+        });
+      }
+
+      const attemptId = 'att-mysql-race-1';
+      await dbHolder.current.insert(schema.placementAttempts).values({
+        id: attemptId,
+        userId: 'u-place-race',
+        targetLevel: 'N4',
+        localDayKey: '2026-12-05',
+        questionIdsJson: JSON.stringify(qIds),
+        optionOrdersJson: JSON.stringify(optOrders),
+        issuedAt: new Date(Date.now() - 60_000),
+        totalQuestions: 8,
+      });
+
+      const answers = new Array(8).fill(0);
+      const settled = await Promise.allSettled([
+        submitPlacementAttempt('u-place-race', attemptId, answers),
+        submitPlacementAttempt('u-place-race', attemptId, answers),
+      ]);
+
+      const fulfilled = settled.filter((s) => s.status === 'fulfilled');
+      const rejected = settled.filter((s) => s.status === 'rejected');
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect((rejected[0] as PromiseRejectedResult).reason?.code).toBe('PLACEMENT_ALREADY_SUBMITTED');
+
+      await dbHolder.current.delete(schema.users).where(eq(schema.users.id, 'u-place-race'));
+      for (const qId of qIds) {
+        await dbHolder.current.delete(schema.placementQuestions).where(eq(schema.placementQuestions.id, qId));
+      }
+    } finally {
+      env.PLACEMENT_MIN_DURATION_SECONDS = prevMin;
+      env.PLACEMENT_ENABLED = prevEnabled;
+    }
   });
 });

@@ -255,7 +255,10 @@
     "audio_browser_tts": "브라우저 음성 합성 (ja-JP)",
     "audio_no_voice": "ja-JP 음성 없음",
     "audio_no_voice_detail": "OS/브라우저에 일본어 음성 합성이 설치되어 있지 않아 기본 합성기를 사용합니다",
-    "jlpt_levels": "JLPT 레벨"
+    "jlpt_levels": "JLPT 레벨",
+    "load_error_title": "Could not load reading stories",
+    "load_error_hint": "Please check your connection and try again.",
+    "retry": "Retry"
   },
   "kana": {
     "title": "가나 스튜디오",
@@ -459,7 +462,8 @@
     "account_deleted": "데이터가 삭제되었습니다",
     "account_delete_failed": "계정 데이터 삭제에 실패했습니다",
     "settings_reset": "설정이 기본값으로 복원되었습니다",
-    "daily_goal_bonus": "일일 목표 달성! 보너스 +50 Wave XP! 🎯"
+    "daily_goal_bonus": "일일 목표 달성! 보너스 +50 Wave XP! 🎯",
+    "photo_upload_unavailable": "Photo uploads are not available on this deployment yet. Please choose a preset or custom cartoon avatar."
   },
   "audio": {
     "err_not_allowed": "Microphone permission was denied. Allow access in browser settings or switch to text-only mode.",
@@ -800,6 +804,10 @@
   },
   "alerts": {
     "sent_note": "{name} sent you a note",
-    "view_profile": "View profile"
+    "view_profile": "View profile",
+    "type_study": "Let's start studying! 📚",
+    "type_streak": "Keep your streak alive today! 🔥",
+    "type_cheer": "Ganbatte! You can do it! 🌸",
+    "type_league": "Great job in the league! Keep climbing! 🏆"
   }
 }

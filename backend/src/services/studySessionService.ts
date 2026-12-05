@@ -9,6 +9,7 @@ import {
 } from '../db/schema.js';
 import { recordXpEvent } from './xpLedger.js';
 import { withStudyTablesRecovery } from './ensureStudyTables.js';
+import { claimIdempotentXp, getUserDbDayKey } from './xpIntegrityService.js';
 
 export interface RecordSessionInput {
   activityType: 'listening' | 'reading' | 'grammar' | 'kanji' | 'conversation';
@@ -72,7 +73,7 @@ export async function recordStudySession(
   const sessionId = randomUUID();
   const safeLevel = (input.level || 'N5').toUpperCase();
   const now = new Date();
-  const todayStr = now.toISOString().slice(0, 10);
+  const { dayKey: todayStr } = await getUserDbDayKey(userId, now);
 
   // 1. Insert session record (auto-recovers if migration 0013 tables were missing)
   await withStudyTablesRecovery(() =>
@@ -157,34 +158,44 @@ export async function recordStudySession(
     console.error('[studySessionService] failed to update streak minutes', err);
   }
 
-  // 4. Calculate & Award XP if completed or significant session
+  // 4. Calculate & Award XP idempotently if completed (once per user + activityType + itemId + DB day)
   let awardedXp = 0;
   if (input.completed) {
+    let rawXp = 10;
     if (input.activityType === 'listening') {
-      awardedXp = input.score && input.score >= 80 ? 25 : 15;
+      rawXp = 15;
     } else if (input.activityType === 'reading') {
-      awardedXp = 20;
-    } else {
-      awardedXp = 10;
+      rawXp = 20;
     }
 
-    await db
-      .update(users)
-      .set({
-        xpPoints: sql`${users.xpPoints} + ${awardedXp}`,
-      })
-      .where(eq(users.id, userId));
-
-    await recordXpEvent(
+    const claim = await claimIdempotentXp({
       userId,
-      awardedXp,
-      input.activityType === 'listening'
-        ? 'listening'
-        : input.activityType === 'reading'
-        ? 'reading'
-        : 'lesson',
-      { refId: input.itemId, minutes: minutesToAdd }
-    );
+      claimKey: `study_session:${userId}:${input.activityType}:${input.itemId}:${todayStr}`,
+      source: 'study_session',
+      rawXp,
+      dayKey: todayStr,
+    });
+    awardedXp = claim.awardedXp;
+
+    if (awardedXp > 0) {
+      await db
+        .update(users)
+        .set({
+          xpPoints: sql`${users.xpPoints} + ${awardedXp}`,
+        })
+        .where(eq(users.id, userId));
+
+      await recordXpEvent(
+        userId,
+        awardedXp,
+        input.activityType === 'listening'
+          ? 'listening'
+          : input.activityType === 'reading'
+          ? 'reading'
+          : 'lesson',
+        { refId: input.itemId, minutes: minutesToAdd }
+      );
+    }
   }
 
   return { sessionId, awardedXp };

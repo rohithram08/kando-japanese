@@ -1,6 +1,6 @@
 /** Peer study alerts: canned messages persisted to a per-learner inbox (no free text, ever). */
 import { v4 as uuidv4 } from 'uuid';
-import { and, count, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { userAlerts, users } from '../db/schema.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -45,11 +45,30 @@ export async function getInbox(
 ) {
   const opts = typeof options === 'number' ? { limit: options } : options;
   const pageSize = Math.min(Math.max(1, Number(opts.limit ?? INBOX_DEFAULT_LIMIT)), INBOX_MAX_LIMIT);
-  const beforeDate = opts.before ? new Date(opts.before) : null;
-  const validBefore = beforeDate && !Number.isNaN(beforeDate.getTime()) ? beforeDate : null;
+  let validBefore: Date | null = null;
+  let beforeId: string | null = null;
+  if (opts.before) {
+    const sepIdx = opts.before.indexOf('|');
+    const tsPart = sepIdx === -1 ? opts.before : opts.before.slice(0, sepIdx);
+    const idPart = sepIdx === -1 ? '' : opts.before.slice(sepIdx + 1).trim();
+    const parsed = new Date(tsPart);
+    if (!Number.isNaN(parsed.getTime())) {
+      validBefore = parsed;
+      if (idPart) beforeId = idPart;
+    }
+  }
 
-  const whereCond = validBefore
-    ? and(eq(userAlerts.recipientId, userId), lt(userAlerts.createdAt, validBefore))
+  const cursorCond = validBefore
+    ? beforeId
+      ? or(
+          lt(userAlerts.createdAt, validBefore),
+          and(eq(userAlerts.createdAt, validBefore), lt(userAlerts.id, beforeId)),
+        )
+      : lt(userAlerts.createdAt, validBefore)
+    : undefined;
+
+  const whereCond = cursorCond
+    ? and(eq(userAlerts.recipientId, userId), cursorCond)
     : eq(userAlerts.recipientId, userId);
 
   const rows = await db.select({
@@ -58,15 +77,14 @@ export async function getInbox(
   }).from(userAlerts)
     .innerJoin(users, eq(users.id, userAlerts.senderId))
     .where(whereCond)
-    .orderBy(desc(userAlerts.createdAt))
+    .orderBy(desc(userAlerts.createdAt), desc(userAlerts.id))
     .limit(pageSize + 1);
 
   const hasMore = rows.length > pageSize;
   const pageRows = hasMore ? rows.slice(0, pageSize) : rows;
-  const nextCursor = hasMore && pageRows.length > 0
-    ? (pageRows[pageRows.length - 1].createdAt instanceof Date
-        ? pageRows[pageRows.length - 1].createdAt.toISOString()
-        : String(pageRows[pageRows.length - 1].createdAt))
+  const lastRow = pageRows.length > 0 ? pageRows[pageRows.length - 1] : null;
+  const nextCursor = hasMore && lastRow
+    ? `${lastRow.createdAt instanceof Date ? lastRow.createdAt.toISOString() : String(lastRow.createdAt)}|${lastRow.id}`
     : null;
 
   const alerts = pageRows.flatMap((r) => {
