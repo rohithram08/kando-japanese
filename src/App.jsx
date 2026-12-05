@@ -110,22 +110,19 @@ export default function App() {
         <Route path="/reset-password" element={<LazyRoute Component={ResetPasswordPage} message="Loading password reset..." />} />
       </Route>
 
-      {/* ── App Shell (wrapped in Layout) ── */}
-      <Route element={<Layout />}>
-        {/* ── Public / Guest-friendly learning routes ── */}
-        <Route path="/reading"             element={<ReadingPage />} />
-        <Route path="/reading/:storyId"    element={<ReadingPage />} />
-        <Route path="/kana"                element={<LazyRoute Component={KanaPage} message="Loading Kana studio..." />} />
-        <Route path="/grammar"             element={<LazyRoute Component={GrammarPage} message="Loading grammar..." />} />
-        <Route path="/kanji"               element={<LazyRoute Component={KanjiPage} message="Loading kanji..." />} />
-        <Route path="/kanji/:kanjiId"      element={<LazyRoute Component={KanjiStudy} message="Loading kanji details..." />} />
-        <Route path="/dictionary"          element={<LazyRoute Component={DictionaryPage} message="Loading Japanese dictionary..." />} />
-        <Route path="/listening"           element={<LazyRoute Component={ListeningPage} message="Loading Listening Dojo..." />} />
-        <Route path="/choukai"             element={<Navigate to="/listening" replace />} />
-
-        {/* ── Protected routes requiring Authentication ── */}
-        <Route element={<AuthGuard />}>
+      {/* ── Protected App Shell (requires Authentication) ── */}
+      <Route element={<AuthGuard />}>
+        <Route element={<Layout />}>
           <Route path="/dashboard"           element={<LazyRoute Component={Dashboard} message="Loading dashboard..." />} />
+          <Route path="/reading"             element={<ReadingPage />} />
+          <Route path="/reading/:storyId"    element={<ReadingPage />} />
+          <Route path="/kana"                element={<LazyRoute Component={KanaPage} message="Loading Kana studio..." />} />
+          <Route path="/grammar"             element={<LazyRoute Component={GrammarPage} message="Loading grammar..." />} />
+          <Route path="/kanji"               element={<LazyRoute Component={KanjiPage} message="Loading kanji..." />} />
+          <Route path="/kanji/:kanjiId"      element={<LazyRoute Component={KanjiStudy} message="Loading kanji details..." />} />
+          <Route path="/dictionary"          element={<LazyRoute Component={DictionaryPage} message="Loading Japanese dictionary..." />} />
+          <Route path="/listening"           element={<LazyRoute Component={ListeningPage} message="Loading Listening Dojo..." />} />
+          <Route path="/choukai"             element={<Navigate to="/listening" replace />} />
 
           {/* ── Story Lessons (Unified Learning Center: Stories, Grammar, Vocab, Quizzes) ── */}
           <Route path="/lessons/*"           element={<Navigate to="/reading" replace />} />
