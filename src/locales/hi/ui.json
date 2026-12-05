@@ -831,6 +831,7 @@
     "remove_tough_word": "Remove from My Tough Words",
     "feedback_high": "Strong rhythm estimate! Listen once at 0.65x if you want to double-check vowel length.",
     "feedback_mid": "Close attempt! Listen at 0.65x slow-mo once more and match each mora beat.",
-    "feedback_low": "Keep practicing! Tap any highlighted mora above and listen at 0.65x speed."
+    "feedback_low": "Keep practicing! Tap any highlighted mora above and listen at 0.65x speed.",
+    "tips_beta": "Beta · Unreviewed"
   }
 }

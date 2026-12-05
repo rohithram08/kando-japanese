@@ -21,7 +21,7 @@ Koe Lab (声ラボ) combines deterministic mora-level diffing with Groq `whisper
 
 ## 3. Privacy, Data Sent to Groq & Kill Switch
 - **Explicit, revocable consent**: Stored per user in `user_koe_consents` (`GET/PUT /api/ai/koe-lab/consent`). Uploads without consent return `403 KOE_CONSENT_REQUIRED`.
-- **What goes to Groq**: Only the short (`<= 10s`, `<= 2 MB`) audio clip and `language=ja` (`temperature=0`). No user email, username, or target-word prompt is sent.
+- **What goes to Groq**: Only the short (`<= 10s`, `<= 200 KB` at ~128 kbps voice Opus/AAC + framing overhead) audio clip and `language=ja` (`temperature=0`). Client `durationSeconds` is never trusted; the `200 KB` byte limit is enforced server-side. No user email, username, or target-word prompt is sent.
 - **Zero retention on Kando**: Audio buffers live in `multer.memoryStorage()` for the request duration only and are never written to disk, database, logs, or error traces.
 - **Kill switch & durable quotas**: `KOE_AI_ENABLED=false` disables the server AI path (`503 KOE_AI_DISABLED`). Per-user (`KOE_AI_USER_DAILY_CAP`, default `40`) and global (`KOE_AI_GLOBAL_DAILY_CAP`, default `2000`) daily caps are enforced in `koe_ai_quotas`; on exhaustion or Groq failure, the UI falls back to the offline client mora diff with a translated notice.
 
@@ -39,3 +39,13 @@ Koe Lab (声ラボ) combines deterministic mora-level diffing with Groq `whisper
   1. Collect consented, anonymized test clips from learners (covering long vowels, sokuon `っ`, `ん`, `つ`, `ふ`, `し/ち`, `ざ行`, `ら行`, and voiced/voiceless pairs).
   2. Have a native Japanese teacher label each clip with the true error type(s).
   3. Run the clips through `transcribeWithGroqWhisper` + `runKoeEvalHarness` and record precision/recall per error category before tuning thresholds.
+
+---
+
+## 6. Owner Must Verify Before Enabling in Production
+1. **Groq Data Handling & Zero-Data-Retention (ZDR)**: Verify in your Groq Console / Enterprise plan whether audio submitted to `api.groq.com/openai/v1/audio/transcriptions` is retained, logged, or excluded from model training, and sign a DPA if required for your jurisdiction.
+2. **Minors / Student Age-Gate Compliance**: Because Koe Lab accepts voice recordings from students, verify whether your user base includes minors under 13/16 (COPPA / GDPR-K / local laws) and whether parental consent or disabling `KOE_AI_ENABLED=false` for minor accounts is required.
+
+## 7. Exact `PrivacyPage.jsx` Text Added in G1
+- Replaced the previous generic Web Speech API bullet in `src/pages/PrivacyPage.jsx` with:
+  > **Koe Lab (声ラボ) Voice & Speech Features:** Pronunciation coaching uses your browser's built-in Speech Synthesis for slow-mo playback and, only after your explicit consent, sends a short (<=10s) audio clip with `language=ja` to our speech transcription provider (Groq Whisper) for deterministic mora feedback. Kando Japanese never stores, logs, or retains your audio recordings, and you can revoke consent at any time inside Koe Lab.

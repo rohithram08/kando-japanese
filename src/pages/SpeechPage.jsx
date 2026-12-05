@@ -484,6 +484,7 @@ export default function SpeechPage() {
         estimateLabel: analysis.estimateLabel,
         moraResults: analysis.moraResults,
         tips: analysis.tips,
+        tipsReviewed: false,
         source: 'client',
       })
       if (analysis.score >= 75) {
@@ -605,6 +606,7 @@ export default function SpeechPage() {
             estimateLabel: res.estimateLabel,
             moraResults: res.moraResults,
             tips: res.tips,
+            tipsReviewed: Boolean(res.tipsReviewed),
             advisoryDurationSec: res.advisoryDurationSec,
             source: 'ai',
           })
@@ -1444,11 +1446,18 @@ export default function SpeechPage() {
                 {result.tips.map((tipItem, i) => (
                   <div
                     key={`${tipItem.errorType}-${i}`}
-                    className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-3 space-y-0.5"
+                    className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-3 space-y-1"
                   >
-                    <p className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
-                      {tipItem.title}
-                    </p>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
+                        {tipItem.title}
+                      </p>
+                      {!result.tipsReviewed && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                          {t('koe.tips_beta', 'Beta · Unreviewed')}
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-foreground/85 leading-relaxed">
                       {tipItem.tip}
                     </p>

@@ -353,7 +353,19 @@ aiRouter.post(
   '/pronunciation-check',
   requireAuth,
   aiLimiter,
-  koeAudioUpload.single('audio'),
+  (req: Request, res: Response, next: NextFunction) => {
+    koeAudioUpload.single('audio')(req, res, (err: any) => {
+      if (err) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          next(new AppError(413, 'Audio clip exceeds the 200 KB (~10s) limit.', 'AUDIO_TOO_LONG'));
+          return;
+        }
+        next(err);
+        return;
+      }
+      next();
+    });
+  },
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (!req.file || !req.file.buffer) {
@@ -365,16 +377,12 @@ aiRouter.post(
         throw new AppError(400, 'Invalid pronunciation check parameters', 'VALIDATION_ERROR');
       }
 
-      const { targetJapanese, targetReading, targetRomaji, meaning, nativeLanguage, durationSeconds } = parsed.data;
-      if (typeof durationSeconds === 'number' && durationSeconds > KOE_MAX_DURATION_SECONDS) {
-        throw new AppError(400, `Audio clip must be ${KOE_MAX_DURATION_SECONDS} seconds or shorter.`, 'AUDIO_TOO_LONG');
-      }
+      const { targetJapanese, targetReading, targetRomaji, meaning, nativeLanguage } = parsed.data;
 
       const result = await evaluatePronunciationAudio({
         userId: req.user!.userId,
         audioBuffer: req.file.buffer,
         mimeType: req.file.mimetype,
-        durationSeconds,
         targetJapanese,
         targetReading,
         targetRomaji,

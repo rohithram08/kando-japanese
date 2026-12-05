@@ -160,14 +160,15 @@ describe('Checkpoint G1: Koe Lab AI Pronunciation Studio', () => {
     expect(spoofed.status).toBe(400);
     expect(spoofed.data.error.code).toBe('INVALID_AUDIO_FORMAT');
 
-    // Duration > 10s -> 400 AUDIO_TOO_LONG
-    const tooLong = await client.uploadAudio('/api/ai/pronunciation-check', MP4_MAGIC, 'audio/mp4', {
+    // Large (>200 KB) file claiming short durationSeconds ("1.5") is rejected (never trust client durationSeconds)
+    const oversizedWebm = Buffer.concat([WEBM_MAGIC, Buffer.alloc(210 * 1024)]);
+    const tooLarge = await client.uploadAudio('/api/ai/pronunciation-check', oversizedWebm, 'audio/webm', {
       targetJapanese: '切手',
       targetReading: 'きって',
-      durationSeconds: '14.2',
+      durationSeconds: '1.5',
     });
-    expect(tooLong.status).toBe(400);
-    expect(tooLong.data.error.code).toBe('AUDIO_TOO_LONG');
+    expect(tooLarge.status).toBeGreaterThanOrEqual(400);
+    expect(tooLarge.status).toBeLessThan(500);
 
     // Revoke consent -> blocked again
     const revoked = await client.req('PUT', '/api/ai/koe-lab/consent', { consented: false });
@@ -228,6 +229,7 @@ describe('Checkpoint G1: Koe Lab AI Pronunciation Studio', () => {
     });
     expect(r1.status).toBe(200);
     expect(r1.data.estimateLabel).toBe('AI estimate');
+    expect(r1.data.tipsReviewed).toBe(false);
     expect(r1.data.score).toBe(67);
     expect(r1.data.addedToToughWords).toBe(true);
     expect(r1.data.tips[0].language).toBe('ta');

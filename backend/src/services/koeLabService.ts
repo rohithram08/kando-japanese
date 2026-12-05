@@ -7,7 +7,9 @@ import { AppError } from '../middleware/errorHandler.js';
 import { getUserDbDayKey } from './xpIntegrityService.js';
 import { analyzeMoraPronunciation, type MoraAnalysisResult } from './moraAnalysis.js';
 
-export const KOE_MAX_AUDIO_BYTES = 2 * 1024 * 1024; // 2 MB
+// ~10s at 128 kbps voice Opus/AAC (~160 KB) + container framing overhead = 200 KB.
+// Do NOT trust client-supplied durationSeconds; enforce this byte-size cap server-side.
+export const KOE_MAX_AUDIO_BYTES = 200 * 1024;
 export const KOE_MAX_DURATION_SECONDS = 10;
 
 export const ALLOWED_AUDIO_MIMES = new Set([
@@ -254,7 +256,6 @@ export async function evaluatePronunciationAudio(params: {
   userId: string;
   audioBuffer: Buffer;
   mimeType: string;
-  durationSeconds?: number;
   targetJapanese: string;
   targetReading: string;
   targetRomaji?: string;
@@ -266,6 +267,7 @@ export async function evaluatePronunciationAudio(params: {
     transcript: string;
     advisoryDurationSec: number | null;
     addedToToughWords: boolean;
+    tipsReviewed: boolean;
   }
 > {
   if (!env.KOE_AI_ENABLED) {
@@ -277,8 +279,8 @@ export async function evaluatePronunciationAudio(params: {
     throw new AppError(403, 'Explicit audio upload consent is required before using AI pronunciation check.', 'KOE_CONSENT_REQUIRED');
   }
 
-  if (typeof params.durationSeconds === 'number' && params.durationSeconds > KOE_MAX_DURATION_SECONDS) {
-    throw new AppError(400, `Audio clip must be ${KOE_MAX_DURATION_SECONDS} seconds or shorter.`, 'AUDIO_TOO_LONG');
+  if (params.audioBuffer.length > KOE_MAX_AUDIO_BYTES) {
+    throw new AppError(400, 'Audio clip exceeds the 200 KB (~10s) limit.', 'AUDIO_TOO_LONG');
   }
 
   if (!validateAudioMagicBytes(params.audioBuffer, params.mimeType)) {
@@ -289,6 +291,10 @@ export async function evaluatePronunciationAudio(params: {
 
   const transcribe = params.transcriber ?? transcribeWithGroqWhisper;
   const whisper = await transcribe(params.audioBuffer, params.mimeType);
+
+  if (whisper.advisoryDurationSec !== null && whisper.advisoryDurationSec > KOE_MAX_DURATION_SECONDS + 1) {
+    throw new AppError(400, `Audio clip must be ${KOE_MAX_DURATION_SECONDS} seconds or shorter.`, 'AUDIO_TOO_LONG');
+  }
 
   const analysis = analyzeMoraPronunciation({
     targetJapanese: params.targetJapanese,
@@ -311,5 +317,6 @@ export async function evaluatePronunciationAudio(params: {
     transcript: whisper.text,
     advisoryDurationSec: whisper.advisoryDurationSec,
     addedToToughWords,
+    tipsReviewed: env.KOE_TIPS_REVIEWED,
   };
 }

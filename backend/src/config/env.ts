@@ -81,6 +81,7 @@ const envSchema = z.object({
 
   // Koe Lab AI Pronunciation Studio (Checkpoint G1)
   KOE_AI_ENABLED: z.string().transform(v => v !== 'false').default('true'),
+  KOE_TIPS_REVIEWED: z.string().transform(v => v === 'true').default('false'),
   KOE_AI_USER_DAILY_CAP: z.coerce.number().int().min(1).max(1000).default(40),
   KOE_AI_GLOBAL_DAILY_CAP: z.coerce.number().int().min(1).max(100000).default(2000),
   KOE_TOUGH_WORD_THRESHOLD: z.coerce.number().int().min(1).max(100).default(75),

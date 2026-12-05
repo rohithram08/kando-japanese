@@ -1,6 +1,8 @@
 # Koe Lab Curated Tips Library — Review Tracker
 
 > **Status**: **Needs native-teacher review** (`meta.status: "needs_native_teacher_review"` in `backend/src/data/koeLabTips.json` and `src/data/speech/koeLabTips.json`).
+>
+> **Gating**: `KOE_TIPS_REVIEWED` defaults to `false`. Until a native Japanese teacher reviews these tips and `KOE_TIPS_REVIEWED=true` is explicitly set, every tip displayed in Koe Lab carries a translated **"Beta · Unreviewed"** badge (`koe.tips_beta`) so unreviewed tips are never presented as authoritative.
 
 ## Purpose
 Tips are deterministic, JSON-authored entries keyed by detected mora error type and learner native language (`ta` for Tamil speakers, `en` default fallback). No free-form LLM advice is required.

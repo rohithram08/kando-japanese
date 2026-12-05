@@ -76,6 +76,7 @@ export interface PronunciationCheckResponse extends MoraAnalysisResult {
   transcript: string;
   advisoryDurationSec: number | null;
   addedToToughWords: boolean;
+  tipsReviewed: boolean;
 }
 
 export function getKoeConsent(): Promise<KoeConsentState> {
