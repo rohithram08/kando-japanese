@@ -2,6 +2,7 @@
 import React, { useEffect, Suspense, lazy } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { ErrorBoundary } from 'react-error-boundary'
+import { Analytics } from '@vercel/analytics/react'
 import { useAuthStore } from './store/authStore'
 import AuthGuard from './components/auth/AuthGuard'
 import Layout from './components/layout/Layout'
@@ -95,79 +96,82 @@ export default function App() {
   }, [initialize])
 
   return (
-    <Routes>
-      {/* ── Public auth, trust & landing routes ── */}
-      <Route path="/"               element={<RootLandingRoute />} />
-      <Route path="/research"       element={<LazyRoute Component={ResearchPage} message="Loading research paper..." />} />
-      <Route path="/whitepaper"     element={<Navigate to="/research" replace />} />
-      <Route path="/about"          element={<LazyRoute Component={AboutPage} message="Loading about page..." />} />
-      <Route path="/privacy"        element={<LazyRoute Component={PrivacyPage} message="Loading privacy policy..." />} />
-      <Route path="/terms"          element={<LazyRoute Component={TermsPage} message="Loading terms of service..." />} />
-      <Route path="/contact"        element={<LazyRoute Component={ContactPage} message="Loading contact page..." />} />
-      <Route element={<AuthGuard requireAuth={false} />}>
-        <Route path="/login"          element={<LazyRoute Component={LoginPage} message="Loading sign-in..." />} />
-        <Route path="/register"       element={<LazyRoute Component={RegisterPage} message="Loading registration..." />} />
-        <Route path="/reset-password" element={<LazyRoute Component={ResetPasswordPage} message="Loading password reset..." />} />
-      </Route>
-
-      {/* ── App Shell (wrapped in Layout) ── */}
-      <Route element={<Layout />}>
-        {/* ── Public / Guest-friendly learning routes ── */}
-        <Route path="/reading"             element={<ReadingPage />} />
-        <Route path="/reading/:storyId"    element={<ReadingPage />} />
-        <Route path="/kana"                element={<LazyRoute Component={KanaPage} message="Loading Kana studio..." />} />
-        <Route path="/grammar"             element={<LazyRoute Component={GrammarPage} message="Loading grammar..." />} />
-        <Route path="/kanji"               element={<LazyRoute Component={KanjiPage} message="Loading kanji..." />} />
-        <Route path="/kanji/:kanjiId"      element={<LazyRoute Component={KanjiStudy} message="Loading kanji details..." />} />
-        <Route path="/dictionary"          element={<LazyRoute Component={DictionaryPage} message="Loading Japanese dictionary..." />} />
-        <Route path="/listening"           element={<LazyRoute Component={ListeningPage} message="Loading Listening Dojo..." />} />
-        <Route path="/choukai"             element={<Navigate to="/listening" replace />} />
-
-        {/* ── Protected routes requiring Authentication ── */}
-        <Route element={<AuthGuard />}>
-          <Route path="/dashboard"           element={<LazyRoute Component={Dashboard} message="Loading dashboard..." />} />
-
-          {/* ── Story Lessons (Unified Learning Center: Stories, Grammar, Vocab, Quizzes) ── */}
-          <Route path="/lessons/*"           element={<Navigate to="/reading" replace />} />
-          <Route path="/lessons"             element={<Navigate to="/reading" replace />} />
-          {/* ── Legacy Quiz Center merged into Graded Reader ── */}
-          <Route path="/quiz/*"              element={<Navigate to="/reading" replace />} />
-          <Route path="/quiz"                element={<Navigate to="/reading" replace />} />
-
-          {/* ── Legacy Drama redirect to Graded Reader ── */}
-          <Route path="/drama/*"             element={<Navigate to="/reading" replace />} />
-          <Route path="/drama"               element={<Navigate to="/reading" replace />} />
-
-          {/* ── Chat & 3D Sensei ── */}
-          <Route path="/sensei"              element={<LazyRoute Component={SenseiPage} message="Loading Sensei 3D Studio..." />} />
-          <Route path="/conversation"        element={<LazyRoute Component={ConversationPracticePage} message="Loading conversation practice..." />} />
-          <Route path="/chat"                element={<Navigate to="/conversation" replace />} />
-          <Route path="/chat-dojo"           element={<Navigate to="/conversation" replace />} />
-          <Route path="/chatbot"             element={<Navigate to="/conversation" replace />} />
-
-          {/* ── SRS review ── */}
-          <Route path="/review"              element={<LazyRoute Component={SRSReview} message="Loading SRS review..." />} />
-
-          {/* ── Vocabulary ── */}
-          <Route path="/vocabulary"          element={<LazyRoute Component={VocabularyPage} message="Loading vocabulary..." />} />
-          <Route path="/flashcards"          element={<Navigate to="/vocabulary" replace />} />
-
-          {/* ── Profile ── */}
-          <Route path="/profile"             element={<LazyRoute Component={ProfilePage} message="Loading profile..." />} />
-          <Route path="/profile/:userId"     element={<LazyRoute Component={UserProfilePage} message="Loading user profile..." />} />
-          <Route path="/people"              element={<LazyRoute Component={PeoplePage} message="Loading learners..." />} />
-
-          {/* ── Other ── */}
-          <Route path="/progress"            element={<Navigate to="/dashboard" replace />} />
-          <Route path="/speech"              element={<LazyRoute Component={SpeechPage} message="Loading speech engine..." />} />
-          <Route path="/settings"            element={<LazyRoute Component={SettingsPage} message="Loading settings..." />} />
-          <Route path="/league"              element={<LazyRoute Component={LeaguePage} message="Loading leagues..." />} />
-          <Route path="/achievements"        element={<LazyRoute Component={AchievementsPage} message="Loading achievements..." />} />
+    <>
+      <Routes>
+        {/* ── Public auth, trust & landing routes ── */}
+        <Route path="/"               element={<RootLandingRoute />} />
+        <Route path="/research"       element={<LazyRoute Component={ResearchPage} message="Loading research paper..." />} />
+        <Route path="/whitepaper"     element={<Navigate to="/research" replace />} />
+        <Route path="/about"          element={<LazyRoute Component={AboutPage} message="Loading about page..." />} />
+        <Route path="/privacy"        element={<LazyRoute Component={PrivacyPage} message="Loading privacy policy..." />} />
+        <Route path="/terms"          element={<LazyRoute Component={TermsPage} message="Loading terms of service..." />} />
+        <Route path="/contact"        element={<LazyRoute Component={ContactPage} message="Loading contact page..." />} />
+        <Route element={<AuthGuard requireAuth={false} />}>
+          <Route path="/login"          element={<LazyRoute Component={LoginPage} message="Loading sign-in..." />} />
+          <Route path="/register"       element={<LazyRoute Component={RegisterPage} message="Loading registration..." />} />
+          <Route path="/reset-password" element={<LazyRoute Component={ResetPasswordPage} message="Loading password reset..." />} />
         </Route>
-      </Route>
 
-      {/* ── 404 fallback ── */}
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
-    </Routes>
+        {/* ── App Shell (wrapped in Layout) ── */}
+        <Route element={<Layout />}>
+          {/* ── Public / Guest-friendly learning routes ── */}
+          <Route path="/reading"             element={<ReadingPage />} />
+          <Route path="/reading/:storyId"    element={<ReadingPage />} />
+          <Route path="/kana"                element={<LazyRoute Component={KanaPage} message="Loading Kana studio..." />} />
+          <Route path="/grammar"             element={<LazyRoute Component={GrammarPage} message="Loading grammar..." />} />
+          <Route path="/kanji"               element={<LazyRoute Component={KanjiPage} message="Loading kanji..." />} />
+          <Route path="/kanji/:kanjiId"      element={<LazyRoute Component={KanjiStudy} message="Loading kanji details..." />} />
+          <Route path="/dictionary"          element={<LazyRoute Component={DictionaryPage} message="Loading Japanese dictionary..." />} />
+          <Route path="/listening"           element={<LazyRoute Component={ListeningPage} message="Loading Listening Dojo..." />} />
+          <Route path="/choukai"             element={<Navigate to="/listening" replace />} />
+
+          {/* ── Protected routes requiring Authentication ── */}
+          <Route element={<AuthGuard />}>
+            <Route path="/dashboard"           element={<LazyRoute Component={Dashboard} message="Loading dashboard..." />} />
+
+            {/* ── Story Lessons (Unified Learning Center: Stories, Grammar, Vocab, Quizzes) ── */}
+            <Route path="/lessons/*"           element={<Navigate to="/reading" replace />} />
+            <Route path="/lessons"             element={<Navigate to="/reading" replace />} />
+            {/* ── Legacy Quiz Center merged into Graded Reader ── */}
+            <Route path="/quiz/*"              element={<Navigate to="/reading" replace />} />
+            <Route path="/quiz"                element={<Navigate to="/reading" replace />} />
+
+            {/* ── Legacy Drama redirect to Graded Reader ── */}
+            <Route path="/drama/*"             element={<Navigate to="/reading" replace />} />
+            <Route path="/drama"               element={<Navigate to="/reading" replace />} />
+
+            {/* ── Chat & 3D Sensei ── */}
+            <Route path="/sensei"              element={<LazyRoute Component={SenseiPage} message="Loading Sensei 3D Studio..." />} />
+            <Route path="/conversation"        element={<LazyRoute Component={ConversationPracticePage} message="Loading conversation practice..." />} />
+            <Route path="/chat"                element={<Navigate to="/conversation" replace />} />
+            <Route path="/chat-dojo"           element={<Navigate to="/conversation" replace />} />
+            <Route path="/chatbot"             element={<Navigate to="/conversation" replace />} />
+
+            {/* ── SRS review ── */}
+            <Route path="/review"              element={<LazyRoute Component={SRSReview} message="Loading SRS review..." />} />
+
+            {/* ── Vocabulary ── */}
+            <Route path="/vocabulary"          element={<LazyRoute Component={VocabularyPage} message="Loading vocabulary..." />} />
+            <Route path="/flashcards"          element={<Navigate to="/vocabulary" replace />} />
+
+            {/* ── Profile ── */}
+            <Route path="/profile"             element={<LazyRoute Component={ProfilePage} message="Loading profile..." />} />
+            <Route path="/profile/:userId"     element={<LazyRoute Component={UserProfilePage} message="Loading user profile..." />} />
+            <Route path="/people"              element={<LazyRoute Component={PeoplePage} message="Loading learners..." />} />
+
+            {/* ── Other ── */}
+            <Route path="/progress"            element={<Navigate to="/dashboard" replace />} />
+            <Route path="/speech"              element={<LazyRoute Component={SpeechPage} message="Loading speech engine..." />} />
+            <Route path="/settings"            element={<LazyRoute Component={SettingsPage} message="Loading settings..." />} />
+            <Route path="/league"              element={<LazyRoute Component={LeaguePage} message="Loading leagues..." />} />
+            <Route path="/achievements"        element={<LazyRoute Component={AchievementsPage} message="Loading achievements..." />} />
+          </Route>
+        </Route>
+
+        {/* ── 404 fallback ── */}
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
+      <Analytics />
+    </>
   )
 }
